@@ -84,7 +84,10 @@ final readonly class SymfonyAiTranslationEngine implements TranslationEngineInte
     {
         $glossary = '';
         foreach ($request->glossary as $source => $target) {
-            $glossary .= "- {$source} => {$target}\n";
+            // Only the terms this block uses: a 100+ term dictionary would drown a small model.
+            if (1 === preg_match('/\b'.preg_quote((string) $source, '/').'\b/iu', $request->text)) {
+                $glossary .= "- {$source} => {$target}\n";
+            }
         }
 
         return '' === $glossary ? "(none)\n" : $glossary;

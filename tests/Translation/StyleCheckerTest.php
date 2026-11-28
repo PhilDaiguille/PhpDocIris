@@ -40,4 +40,29 @@ final class StyleCheckerTest extends TestCase
     {
         self::assertSame([], new StyleChecker()->check('', 'depuis PHP 8'));
     }
+
+    public function testSpanishDictionaryCommonErrorsAndVocabulary(): void
+    {
+        // Excerpt of php/doc-es diccionario.md (soft hyphen included, as in the real file).
+        $guide = <<<MD
+            ## 2. Vocabulario
+            | `callback` | retrollamada / devolución de llamada |
+            | `path` | ruta de acceso |
+            ## 3. Vocabulario específico
+            | `path` | trazado |
+            | `translate` | trasladar (y NO traducir) |
+            ## 4. Errores más comunes
+            * ❌ `así\u{AD} mismo` &rarr; la forma correcta es "asimismo"
+            * ❌ `preveer` &rarr; la forma correcta es "prever"
+            MD;
+
+        self::assertSame(
+            ['callback' => 'retrollamada / devolución de llamada', 'path' => 'ruta de acceso'],
+            new StyleChecker()->vocabulary($guide),
+        );
+        self::assertSame([
+            'Ligne 1 : « así mismo » → « asimismo » (trouvé : « Así mismo »)',
+            'Ligne 2 : « preveer » → « prever » (trouvé : « preveer »)',
+        ], new StyleChecker()->check($guide, "<para>Así mismo, hay que</para>\n<para>preveer</para>"));
+    }
 }
