@@ -15,6 +15,7 @@ use App\Synchronization\Domain\Entity\FileChange;
 use App\Synchronization\Domain\Entity\IssueKind;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Translation\Application\Service\IssueUpdateStarter;
+use App\Translation\Application\Service\StyleGuide;
 use App\Translation\Domain\Entity\FileTranslationProposal;
 use App\Translation\Domain\Entity\ProposalStatus;
 use App\Translation\Domain\Service\MarkupValidator;
@@ -153,6 +154,7 @@ final class IssueController extends AbstractController
         #[MapEntity(id: 'proposalId')] FileTranslationProposal $proposal,
         Request $request,
         MarkupValidator $validator,
+        StyleGuide $style,
         EntityManagerInterface $entityManager,
     ): \Symfony\Component\HttpFoundation\RedirectResponse {
         $this->assertCsrf('proposal-edit', $request);
@@ -168,10 +170,15 @@ final class IssueController extends AbstractController
 
         $content = str_replace("\r\n", "\n", $request->getPayload()->getString('content'));
         $errors = str_ends_with($proposal->getFile()->getPath(), '.xml') ? $validator->validateDocument($content) : [];
-        $proposal->edit($content, $errors); // always saved: the reviewer's work is never lost
+        $warnings = $style->errors($issue->getProject(), $proposal->getFile()->getPath(), $content);
+        $proposal->edit($content, [...$errors, ...$warnings]); // always saved: the reviewer's work is never lost
         $entityManager->flush();
 
-        $this->addFlash([] === $errors ? 'success' : 'error', [] === $errors ? 'Traduction modifiée.' : 'Enregistré, mais le XML est invalide : corrige-le avant de valider.');
+        match (true) {
+            [] !== $errors => $this->addFlash('error', 'Enregistré, mais le XML est invalide : corrige-le avant de valider.'),
+            [] !== $warnings => $this->addFlash('error', 'Enregistré, mais la CI du dépôt refusera ces règles de style : corrige-les avant de valider.'),
+            default => $this->addFlash('success', 'Traduction modifiée.'),
+        };
 
         return $this->redirectToRoute('app_issue_show', ['id' => $issue->getId()]);
     }

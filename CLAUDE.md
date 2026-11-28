@@ -112,7 +112,9 @@ New files (revcheck "Untranslated"): `NewFileTranslator` — markup-only lines, 
 prose blocks translated one by one with CONTEXT (file path + previous translated block), header
 `EN-Revision/Maintainer (logged-in reviewer)/Status: ready|wip` + `Reviewed: no`. Files with `<?do-not-translate?>` (redirects.xml)
 are status `do_not_translate` and never sent to the model. Model output is sanitized (/no_think, delimiters, fences) and
-re-indented (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
+re-indented and re-wrapped at 80 columns (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
+Target-repo style rules: `StyleGuide` reads `TRADUCTIONS.txt` (php/doc-fr `INTERDIT : "X" → "Y"` lines, its CI `check-style-fr.mjs`) and
+`StyleChecker` adds the same errors as warnings on generated/edited proposals (no file ⇒ no check).
 Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
 issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
 (`GlossaryEntry`, sent with every request). `/projects` shows every revcheck list (`RevcheckClient::fileLists`) + `img-status-lang.php`;

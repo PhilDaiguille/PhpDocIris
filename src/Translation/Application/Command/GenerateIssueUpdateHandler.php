@@ -11,10 +11,12 @@ use App\Synchronization\Domain\Entity\FileRevisionStatus;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Translation\Application\Service\FileUpdater;
 use App\Translation\Application\Service\NewFileTranslator;
+use App\Translation\Application\Service\StyleGuide;
 use App\Translation\Domain\Entity\FileTranslationProposal;
 use App\Translation\Domain\Entity\ProposalStatus;
 use App\Translation\Domain\Entity\TranslationRun;
 use App\Translation\Domain\Repository\GlossaryRepositoryInterface;
+use App\Translation\Domain\ValueObject\FileUpdateResult;
 use App\Translation\Domain\ValueObject\LanguageCode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -37,6 +39,7 @@ final readonly class GenerateIssueUpdateHandler
         #[Target('synchronization_issue')] private WorkflowInterface $workflow,
         private GitHubTokenContext $tokens,
         private GitHubCredentials $credentials,
+        private StyleGuide $style,
     ) {
     }
 
@@ -83,7 +86,7 @@ final readonly class GenerateIssueUpdateHandler
                     ?? throw new \RuntimeException('Fichier EN introuvable sur GitHub.');
                 $proposal->start('', $source);
                 $this->entityManager->flush();
-                $proposal->complete($this->newFiles->translate(
+                $proposal->complete($this->withStyle($issue, $file->getPath(), $this->newFiles->translate(
                     $source,
                     (string) $file->getEnHeadRevision(),
                     $maintainer,
@@ -92,7 +95,7 @@ final readonly class GenerateIssueUpdateHandler
                     $this->glossary->glossaryFor($project, $target),
                     $progress,
                     $file->getPath(),
-                ));
+                )));
                 $this->entityManager->flush();
 
                 return;
@@ -114,12 +117,21 @@ final readonly class GenerateIssueUpdateHandler
                 $progress,
                 $file->getPath(),
             );
-            $proposal->complete($result);
+            $proposal->complete($this->withStyle($issue, $file->getPath(), $result));
         } catch (\Throwable $throwable) {
             $this->logger->error('AI update failed for {path}: {error}', ['path' => $file->getPath(), 'error' => $throwable->getMessage(), 'exception' => $throwable]);
             $proposal->fail('Échec : '.$throwable->getMessage());
         }
         $this->entityManager->flush();
+    }
+
+    private function withStyle(SynchronizationIssue $issue, string $path, FileUpdateResult $result): FileUpdateResult
+    {
+        $style = $this->style->errors($issue->getProject(), $path, $result->content);
+
+        return [] === $style ? $result : new FileUpdateResult(
+            $result->content, $result->regions, $result->appliedRegions, [...$result->errors, ...$style], $result->engine, $result->model,
+        );
     }
 
     /** @param list<FileTranslationProposal> $proposals */
