@@ -95,6 +95,12 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Écran du **glossaire** par projet (`/projects/{id}/glossary`, lien depuis Projets), envoyé au modèle à chaque traduction.
 - [x] Benchmark versionné (`app:ai:benchmark`) : `qwen3:1.7b` reste le meilleur choix, `qwen3:4b` est plus lent et répond souvent en anglais (voir `docs/benchmarks/`).
 - [x] CI : décommenter base de test + PHPUnit + `schema:validate` dans `.github/workflows/ci.yaml`.
+- [x] **Conflit côté traduction** : PR refusée si le fichier a changé sur GitHub depuis la génération (plus d'écrasement silencieux).
+- [x] Mesure de qualité : part des propositions validées corrigées à la main, par modèle (dashboard).
+- [x] Health check Ollama (injoignable / modèle non téléchargé) sur le dashboard.
+- [x] Sauvegardes Postgres quotidiennes (`database-backup`, 7 jours).
+- [x] Test de bout en bout d'un projet doc-fr (génération, règle de style, validation, PR).
+- [x] Open source : vrai `README.md`, `CONTRIBUTING.md`, `docs/add-a-language.md`.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
       `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama + `database-backup`.
 - [ ] Ajouter `php/doc-fr` sur le site (le flux est testé de bout en bout, `TRADUCTIONS.txt` est importé) et faire une première PR réelle.
@@ -109,6 +115,7 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Messages Messenger en échec affichés, relançables (`/runs`).
 - [x] Fichiers `.ent` gérés. Moteur Argos abandonné : Ollama suffit et Argos ne garde pas le balisage. « Broken XML » reste à corriger à la main.
 - [x] Mode autonome configurable (mises à jour seulement).
+- [ ] Entité ajoutée dans un `.ent` existant : recopiée en anglais sans passer par le modèle (la ligne `<!ENTITY …` ressemble à du texte non traduit), à traduire à la main.
 - [ ] Nouveaux fichiers `.ent` : la traduction ligne par ligne d'un fichier d'entités n'a pas été essayée sur un vrai cas.
 - [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
 
