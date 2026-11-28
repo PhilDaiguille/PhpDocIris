@@ -29,7 +29,7 @@ final readonly class ManualFileStarter
 
     public function start(Project $project, string $path, ?string $login): SynchronizationIssue
     {
-        $path = ltrim(trim($path), '/');
+        $path = (string) preg_replace('#^(\./|/)+#', '', trim($path)); // revcheck lists root files as "./language-snippets.ent"
         if (!preg_match('#^[\w./-]+\.(xml|ent)$#', $path) || str_contains($path, '..')) {
             throw new \InvalidArgumentException(\sprintf('Chemin invalide : « %s ».', $path));
         }

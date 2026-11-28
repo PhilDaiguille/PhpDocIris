@@ -13,6 +13,8 @@ use App\Synchronization\Domain\Entity\FileRevisionStatus;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Synchronization\Domain\ValueObject\RevisionCheck;
 use App\Translation\Domain\Entity\FileTranslationProposal;
+use App\Translation\Domain\Entity\GlossaryEntry;
+use App\Translation\Domain\Entity\GlossaryKind;
 use App\Translation\Domain\Entity\ProposalStatus;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -38,6 +40,9 @@ final class TranslationWorkflowTest extends WebTestCase
     private ?JsonMockResponse $forkSync = null;
 
     private string $esAtBase = self::ES;
+
+    /** Same fake GitHub for another translation: php/doc-<lang> is served like php/doc-es. */
+    private string $lang = 'es';
 
     public function testFromOutdatedFileToPullRequest(): void
     {
@@ -299,6 +304,48 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertCount(0, array_filter($this->calls, static fn (array $c): bool => str_ends_with($c[1], '/git/trees')), 'Nothing pushed');
     }
 
+    public function testAFrenchProjectGoesThroughTheSameFlowWithItsStyleRules(): void
+    {
+        $this->lang = 'fr';
+        $client = self::createClient();
+        $client->disableReboot();
+        self::getContainer()->set('github.client', $this->fakeGitHub());
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        self::getContainer()->get(GitHubCredentials::class)->store('octocat', 'octocat-oauth-token', 'read:user,user:email,public_repo');
+        $project = new Project('php/doc-fr', 'php/doc-en', 'php/doc-fr', 'en', 'fr');
+        $issue = new SynchronizationIssue($project, 2001, '[Sync EN] http-auth', 'https://github.com/php/doc-fr/issues/2001');
+        $issue->addFileChange('features/http-auth.xml', FileChangeType::Modified)
+            ->recordRevisionCheck(new RevisionCheck(FileRevisionStatus::Outdated, 'aaaaaaa', 'bbbbbbb', 'PhilDaiguille', 1, 1));
+        // a doc-fr TRADUCTIONS.txt "INTERDIT" rule, as StyleGuide::sync imports it
+        $em->persist(new GlossaryEntry($project, 'fr', 'username', "nom d'utilisateur", GlossaryKind::Forbidden));
+        $em->persist($project);
+        $em->persist($issue);
+        $em->flush();
+
+        $client->loginUser(new User('octocat'));
+
+        $crawler = $client->request('GET', '/issues/'.$issue->getId());
+        $client->submit($crawler->selectButton("Générer avec l'IA")->form());
+        $crawler = $client->followRedirect();
+
+        $em->clear();
+        $proposal = $em->getRepository(FileTranslationProposal::class)->findOneBy([]);
+        self::assertSame(ProposalStatus::Ready, $proposal->getStatus());
+        self::assertStringContainsString('[fr]', (string) $proposal->getProposedContent());
+        self::assertStringContainsString("« username » → « nom d'utilisateur »", implode("\n", $proposal->getErrors()), 'doc-fr style rule flagged');
+
+        $client->submit($crawler->selectButton('Valider la proposition')->form());
+        $crawler = $client->followRedirect();
+        $client->submit($crawler->selectButton('Créer la PR')->form());
+        $client->followRedirect();
+
+        $em->clear();
+        $pr = $em->getRepository(PullRequest::class)->findOneBy([]);
+        self::assertSame('open', $pr->getState(), (string) $pr->getError());
+        self::assertSame('sync/fr-2001', $pr->getBranch());
+        self::assertStringStartsWith('Closes #2001', $this->call('POST', '/repos/php/doc-es/pulls')['body']);
+    }
+
     public function testAnInvalidManualPathIsRejected(): void
     {
         $client = self::createClient();
@@ -402,6 +449,7 @@ final class TranslationWorkflowTest extends WebTestCase
     private function fakeGitHub(): MockHttpClient
     {
         return new MockHttpClient(function (string $method, string $url, array $options): MockResponse|JsonMockResponse {
+            $url = str_replace("doc-{$this->lang}", 'doc-es', $url);
             $path = (string) parse_url($url, \PHP_URL_PATH);
             $this->calls[] = [$method, $path, isset($options['body']) ? json_decode((string) $options['body'], true) : null];
             if (!str_contains($url, 'raw.githubusercontent.com') && !str_ends_with($path, '/pulls/1700')) { // state refresh = read-only

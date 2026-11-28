@@ -49,6 +49,27 @@ final class FileUpdaterTest extends TestCase
     /** @var list<TranslationRequest> */
     private array $requests = [];
 
+    public function testAnEntityAddedInAnEntFileIsInsertedWithoutDroppingItsNeighbours(): void
+    {
+        // Real php/doc-en change: return.type.true.83 added before the near-identical return.type.true.84.
+        $dir = __DIR__.'/../fixtures/benchmark/language-snippets';
+        $result = $this->updater(static fn (TranslationRequest $r): string => $r->text)->update(
+            (string) file_get_contents("{$dir}/en-old.xml"),
+            (string) file_get_contents("{$dir}/en-new.xml"),
+            (string) file_get_contents("{$dir}/es.xml"),
+            '27b2b09c099ef08e199022d4ddc3cd4c19c0fdb1',
+            new LanguageCode('en'),
+            new LanguageCode('es'),
+            path: 'language-snippets.ent',
+        );
+
+        foreach (['return.type.true ', 'return.type.true.83 ', 'return.type.true.84 ', 'return.type.true.85 '] as $entity) {
+            self::assertSame(1, substr_count($result->content, "<!ENTITY {$entity}"), $entity);
+        }
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString('El tipo de retorno es ahora &true;', $result->content, 'Existing ES text kept');
+    }
+
     private function updater(callable $answer): FileUpdater
     {
         $engine = new class($answer(...), $this->requests) implements TranslationEngineInterface {

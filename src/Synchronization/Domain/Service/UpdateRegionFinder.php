@@ -85,6 +85,9 @@ final class UpdateRegionFinder
             foreach ($lines as $i => $line) {
                 if (self::isAnchor($line)) {
                     $result[$i] = (string) preg_replace('/\s+/', ' ', trim($line));
+                } elseif (preg_match('/^\s*<!ENTITY\s+(%\s*)?([\w.:-]+)/', $line, $m)) {
+                    // .ent files: the only markup-only lines are repeated <entry> lines, the unique entity names align far better
+                    $result[$i] = '<!ENTITY '.$m[2];
                 }
             }
 

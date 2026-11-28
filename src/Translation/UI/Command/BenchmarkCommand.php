@@ -49,6 +49,9 @@ final readonly class BenchmarkCommand
                 path: $case['path'],
             );
             $seconds = microtime(true) - $start;
+            // the proposed file, to read what the model really wrote (var/ is not committed)
+            @mkdir("{$this->projectDir}/var/benchmark", 0o777, true);
+            file_put_contents("{$this->projectDir}/var/benchmark/".basename($dir).'.proposed', $result->content);
             [$engine, $model] = [$result->engine, $result->model];
             $io->writeln(\sprintf('%d/%d in %.1f s', $result->appliedRegions, $result->regions, $seconds));
             $rows[] = \sprintf('| `%s` | %d/%d | %.1f | %s |', $case['path'], $result->appliedRegions, $result->regions, $seconds,

@@ -53,7 +53,8 @@ final readonly class NewFileTranslator
             $body->appliedRegions === $body->regions ? 'ready' : 'wip', // revcheck "Work in progress" while blocks are still English
         );
         $errors = $body->errors;
-        foreach ([...$this->validator->validateDocument($content), ...$this->validator->compareStructure($source, $content)] as $error) {
+        $document = null === $path || !str_ends_with($path, '.ent'); // an .ent file is not an XML document
+        foreach ($document ? [...$this->validator->validateDocument($content), ...$this->validator->compareStructure($source, $content)] : [] as $error) {
             $errors[] = 'Document : '.$error;
         }
 

@@ -116,7 +116,9 @@ final readonly class FileUpdater
         }
         $content = $this->bumpRevision(implode("\n", $lines), $enHeadRevision, $applied === \count($regions));
 
-        foreach ([...$this->validator->validateDocument($content), ...$this->validator->compareStructure($enNew, $content)] as $error) {
+        // an .ent file is a list of entity declarations, not an XML document
+        $document = null === $path || !str_ends_with($path, '.ent');
+        foreach ($document ? [...$this->validator->validateDocument($content), ...$this->validator->compareStructure($enNew, $content)] : [] as $error) {
             $errors[] = 'Document : '.$error;
         }
 
