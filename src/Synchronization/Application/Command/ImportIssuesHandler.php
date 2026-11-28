@@ -52,11 +52,13 @@ final readonly class ImportIssuesHandler
 
         try {
             // Calls use the token of the reviewer who clicked (their quota, their identity).
-            $result = $this->tokens->actAs($this->credentials->tokenFor($command->actingLogin), fn (): array => $this->import($project));
+            // "??": messages queued before actingLogin existed come back with it uninitialized (unserialize skips the constructor)
+            $login = $command->actingLogin ?? null;
+            $result = $this->tokens->actAs($this->credentials->tokenFor($login), fn (): array => $this->import($project));
             $project->recordSync(null);
             $this->entityManager->flush();
             if ($project->isAutoGenerate()) {
-                $this->autoGenerate($project, $command->actingLogin ?? '');
+                $this->autoGenerate($project, $login ?? '');
             }
 
             return $result;

@@ -139,6 +139,22 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         self::assertCount(1, $em->getRepository(FileTranslationProposal::class)->findAll(), 'Not regenerated at the next sync');
     }
 
+    public function testAMessageQueuedBeforeActingLoginExistedStillRuns(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $em->persist($project);
+        $em->flush();
+
+        $tokens = new GitHubTokenContext('fallback-token');
+        $github = new GitHubClient($this->fakeGitHub(), $tokens);
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        // what the Doctrine transport gives back for a message serialized by the old class (projectId only)
+        $old = unserialize(\sprintf('O:%d:"%s":1:{s:9:"projectId";i:%d;}', \strlen(ImportIssues::class), ImportIssues::class, $project->getId()));
+
+        self::assertSame(['created' => 2, 'updated' => 0], $handler($old));
+    }
+
     public function testAnExhaustedQuotaIsRecordedOnTheProjectAndNotRetried(): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
