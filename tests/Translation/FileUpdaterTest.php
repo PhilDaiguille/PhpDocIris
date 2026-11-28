@@ -7,6 +7,7 @@ namespace App\Tests\Translation;
 use App\Synchronization\Domain\Service\RevisionHeaderParser;
 use App\Synchronization\Domain\Service\UpdateRegionFinder;
 use App\Translation\Application\Service\FileUpdater;
+use App\Translation\Application\Service\NewFileTranslator;
 use App\Translation\Domain\Service\MarkupValidator;
 use App\Translation\Domain\Service\TranslationEngineInterface;
 use App\Translation\Domain\ValueObject\LanguageCode;
@@ -64,7 +65,7 @@ final class FileUpdaterTest extends TestCase
             }
         };
 
-        return new FileUpdater(new UpdateRegionFinder(), $engine, new MarkupValidator(), new RevisionHeaderParser());
+        return new FileUpdater(new UpdateRegionFinder(), $engine, new MarkupValidator(), new RevisionHeaderParser(), new NewFileTranslator($engine, new MarkupValidator()));
     }
 
     private function enNew(): string
@@ -110,6 +111,32 @@ final class FileUpdaterTest extends TestCase
         self::assertSame([], $result->errors);
         self::assertStringContainsString("contiene el\n  nombre de usuario.", $result->content);
         self::assertStringContainsString('EN-Revision: bbbbbbb', $result->content);
+    }
+
+    public function testANewEnglishSectionIsTranslatedNotCopied(): void
+    {
+        $section = " <simpara>\n  Throws a <exceptionname>ValueError</exceptionname> if empty.\n </simpara>";
+        $enNew = str_replace(' <programlisting role="php">', $section."\n <programlisting role=\"php\">", self::EN_OLD);
+        $result = $this->updater(static fn (): string => 'Lanza un <exceptionname>ValueError</exceptionname> si está vacío.')
+            ->update(self::EN_OLD, $enNew, self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertCount(1, $this->requests, 'The inserted section goes to the model');
+        self::assertFalse($this->requests[0]->isUpdate(), 'Nothing to update: plain translation');
+        self::assertSame('  Throws a <exceptionname>ValueError</exceptionname> if empty.', $this->requests[0]->text, 'Only the prose, markup lines are copied');
+        self::assertStringContainsString(" <simpara>\n  Lanza un <exceptionname>ValueError</exceptionname> si está vacío.\n </simpara>", $result->content, 'EN markup and indentation kept');
+        self::assertStringContainsString('EN-Revision: bbbbbbb', $result->content);
+    }
+
+    public function testAnEnglishAnswerOnANewSectionLeavesItEnglishAndRevisionNotBumped(): void
+    {
+        $row = " <simpara>\n  Now throws a <exceptionname>ValueError</exceptionname> if <parameter>mtime</parameter> is &null; and the other one is not &null; at all.\n </simpara>";
+        $enNew = str_replace(' <programlisting role="php">', $row."\n <programlisting role=\"php\">", self::EN_OLD);
+        $result = $this->updater(static fn (TranslationRequest $r): string => $r->text) // model echoes the English
+            ->update(self::EN_OLD, $enNew, self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertStringContainsString('Bloc 1', $result->errors[0]);
+        self::assertStringContainsString('EN-Revision: aaaaaaa', $result->content, 'Partial update must stay outdated');
     }
 
     public function testASecondAttemptCanFixIt(): void

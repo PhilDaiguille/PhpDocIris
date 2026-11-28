@@ -29,6 +29,7 @@ final readonly class FileUpdater
         private TranslationEngineInterface $engine,
         private MarkupValidator $validator,
         private RevisionHeaderParser $headers,
+        private NewFileTranslator $newText,
     ) {
     }
 
@@ -60,10 +61,27 @@ final readonly class FileUpdater
             $progress && $progress($i, \count($regions));
             $label = \sprintf('Bloc %d (lignes %d-%d)', $i + 1, $region->esStart + 1, max($region->esStart + 1, $region->esEnd));
 
-            if (trim($region->esOld) === trim($region->enOld)) {
+            // Pure EN insertion (new section, changelog row…): nothing to keep, plain translation.
+            $inserted = '' === trim($region->enOld) && '' === trim($region->esOld);
+            if (!$inserted && trim($region->esOld) === trim($region->enOld)) {
                 // Never translated (code, example output…): take the new English as is, no model call.
                 $replacements[] = [$region, $region->enNew];
                 ++$applied;
+                continue;
+            }
+            if ($inserted) {
+                // Like a new file: markup and indentation copied from EN, only the prose goes to the model.
+                $added = $this->newText->translateBlocks($region->enNew, $sourceLanguage, $targetLanguage, $glossary, path: $path);
+                $replacements[] = [$region, $added->content];
+                if ('none' !== $added->engine) {
+                    [$engine, $model] = [$added->engine, $added->model];
+                }
+                if ($added->appliedRegions === $added->regions) {
+                    ++$applied;
+                }
+                foreach ($added->errors as $error) {
+                    $errors[] = "{$label} : {$error}";
+                }
                 continue;
             }
             if ($region->lineCount() > self::MAX_REGION_LINES) {

@@ -51,6 +51,18 @@ final class MarkupValidatorTest extends TestCase
         self::assertSame([], $validator->validateRegion($source, $gemma), 'No target given: check skipped');
     }
 
+    public function testAShortEnglishSentenceIsCaughtWithoutFlaggingShortSpanish(): void
+    {
+        // Real qwen3:1.7b echo on touch.xml (changelog row): 7 prose words once tags/entities are removed.
+        $source = "Now throws a <exceptionname>ValueError</exceptionname> if\n<parameter>mtime</parameter> is &null; and <parameter>atime</parameter>\nis not &null;.";
+        $spanish = "Ahora lanza una <exceptionname>ValueError</exceptionname> si\n<parameter>mtime</parameter> es &null; y <parameter>atime</parameter>\nno es &null;.";
+        $validator = new MarkupValidator();
+
+        self::assertSame(['Le texte proposé semble être en anglais.'], $validator->validateRegion($source, $source, 'es'));
+        self::assertSame([], $validator->validateRegion($source, $spanish, 'es'));
+        self::assertSame([], $validator->validateRegion('Returns a string.', 'Devuelve a la cadena.', 'es'), 'One "a" proves nothing');
+    }
+
     public function testEchoedPromptDelimitersAndStrayLessThanAreRejected(): void
     {
         // Real qwen3:1.7b output on redirects.xml (user report)

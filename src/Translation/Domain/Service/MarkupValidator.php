@@ -76,12 +76,13 @@ final class MarkupValidator
     {
         $prose = (string) preg_replace('#<('.self::IDENTIFIER_TAGS.')(?:\s[^>]*)?>.*?</\1>|<[^>]*>|&[\w.:-]+;#s', ' ', $text);
         $words = preg_split('/[^\p{L}]+/u', mb_strtolower($prose), -1, \PREG_SPLIT_NO_EMPTY) ?: [];
-        if (\count($words) < 8) {
+        if (\count($words) < 4) {
             return false; // too short to tell
         }
         $english = \count(array_filter($words, static fn (string $w): bool => \in_array($w, self::ENGLISH_STOPWORDS, true)));
 
-        return $english / \count($words) > 0.12;
+        // short text: one "a"/"to" proves nothing, two English function words do ("is not", "if … and")
+        return \count($words) < 8 ? $english >= 2 : $english / \count($words) > 0.12;
     }
 
     /** @return list<string> */

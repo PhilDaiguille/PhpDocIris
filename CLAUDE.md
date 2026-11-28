@@ -58,6 +58,7 @@ docker compose exec php bin/console app:project:init            # php/doc-en →
 docker compose exec php bin/console app:translate:test "Hello world" --to=es
 docker compose exec php bin/console tailwind:build --watch      # CSS in dev
 docker compose exec php bin/phpunit                              # tests (engine = fake)
+docker compose restart worker                                    # after any PHP change: the long-running consumer keeps old classes in memory
 docker compose exec php bin/console make:migration && docker compose exec php bin/console doctrine:migrations:migrate
 vendor/bin/php-cs-fixer fix
 ```

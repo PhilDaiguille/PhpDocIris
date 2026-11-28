@@ -45,6 +45,35 @@ final readonly class NewFileTranslator
         if (str_contains($source, '<?do-not-translate?>')) {
             throw new \DomainException('Fichier marqué « do-not-translate » : il ne doit pas être traduit.');
         }
+        $body = $this->translateBlocks($source, $sourceLanguage, $targetLanguage, $glossary, $progress, $path);
+        $content = $this->withHeader(
+            $body->content,
+            $enRevision,
+            $maintainer,
+            $body->appliedRegions === $body->regions ? 'ready' : 'wip', // revcheck "Work in progress" while blocks are still English
+        );
+        $errors = $body->errors;
+        foreach ($this->validator->validateDocument($content) as $error) {
+            $errors[] = 'Document : '.$error;
+        }
+
+        return new FileUpdateResult($content, $body->regions, $body->appliedRegions, $errors, $body->engine, $body->model);
+    }
+
+    /**
+     * Translates the prose blocks of an XML fragment (whole file or a section added in EN), structure copied.
+     *
+     * @param array<string, string>                      $glossary
+     * @param callable(int $done, int $total): void|null $progress
+     */
+    public function translateBlocks(
+        string $source,
+        LanguageCode $sourceLanguage,
+        LanguageCode $targetLanguage,
+        array $glossary = [],
+        ?callable $progress = null,
+        ?string $path = null,
+    ): FileUpdateResult {
         $parts = $this->split(explode("\n", $source));
         $previous = null; // last translated block, sent as context for consistent terminology
         $toTranslate = array_keys(array_filter($parts, static fn (array $p): bool => $p['translate']));
@@ -83,18 +112,7 @@ final readonly class NewFileTranslator
         }
         $progress && $progress(\count($toTranslate), \count($toTranslate));
 
-        $complete = $done === \count($toTranslate);
-        $content = $this->withHeader(
-            implode("\n", array_merge(...array_column($parts, 'lines'))),
-            $enRevision,
-            $maintainer,
-            $complete ? 'ready' : 'wip', // revcheck "Work in progress" while blocks are still English
-        );
-        foreach ($this->validator->validateDocument($content) as $error) {
-            $errors[] = 'Document : '.$error;
-        }
-
-        return new FileUpdateResult($content, \count($toTranslate), $done, $errors, $engine, $model);
+        return new FileUpdateResult(implode("\n", array_merge(...array_column($parts, 'lines'))), \count($toTranslate), $done, $errors, $engine, $model);
     }
 
     private function context(?string $path, ?string $previous): ?string
