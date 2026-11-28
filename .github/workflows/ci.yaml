@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@v4.4.1
       - name: Build Docker images
-        uses: docker/bake-action@v7
+        uses: docker/bake-action@v7.5.0
         with:
           pull: true
           load: true
@@ -48,18 +48,49 @@ jobs:
       #   run: curl -v --insecure --fail-with-body https://localhost
       - name: Check Mercure reachability
         run: curl -vI --insecure --fail-with-body https://localhost/.well-known/mercure?match=test
-      # Uncomment if Doctrine ORM is installed
-      # - name: Create test database
-      #   run: docker compose exec -T php bin/console -e test doctrine:database:create
-      # Uncomment if Doctrine Migrations is installed
-      # - name: Run migrations
-      #   run: docker compose exec -T php bin/console -e test doctrine:migrations:migrate --no-interaction
-      # Uncomment if PHPUnit is installed
-      # - name: Run PHPUnit
-      #   run: docker compose exec -T php bin/phpunit
-      # Uncomment if Doctrine ORM is installed
-      # - name: Doctrine Schema Validator
-      #   run: docker compose exec -T php bin/console -e test doctrine:schema:validate
+      - name: Create test database
+        run: docker compose exec -T php bin/console -e test doctrine:database:create
+      - name: Run migrations
+        run: docker compose exec -T php bin/console -e test doctrine:migrations:migrate --no-interaction
+      - name: Run PHPUnit
+        run: docker compose exec -T php bin/phpunit
+      - name: Doctrine Schema Validator
+        run: docker compose exec -T php bin/console -e test doctrine:schema:validate
+  quality:
+    name: Code quality (PHP 8.5)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: "8.5"
+          extensions: intl, pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - name: Install dependencies
+        uses: ramsey/composer-install@4.0.0
+      # phpstan-symfony reads the compiled dev container
+      - name: Warm up dev cache
+        run: bin/console cache:warmup --env=dev
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - name: Rector
+        run: vendor/bin/rector process --dry-run --no-progress-bar
+      - name: ECS
+        run: vendor/bin/ecs check --no-progress-bar
+      - name: PHP CS Fixer
+        run: vendor/bin/php-cs-fixer check --show-progress=none
+      - name: Twig CS Fixer
+        run: vendor/bin/twig-cs-fixer lint templates/
+      - name: Lint container, Twig and YAML
+        run: |
+          bin/console lint:container
+          bin/console lint:twig templates/
+          bin/console lint:yaml config/
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -69,12 +100,12 @@ jobs:
       statuses: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Lint Code Base
-        uses: super-linter/super-linter/slim@v9
+        uses: super-linter/super-linter/slim@v9.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VALIDATE_CHECKOV: false
