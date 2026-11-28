@@ -67,7 +67,7 @@ _Dernière mise à jour : 2026-11-28._
       (ou `SYMFONY_DECRYPTION_SECRET`).
 - [ ] **Première vraie PR** en brouillon, depuis l'interface : `features/http-auth.xml` (page Projets → fichier revcheck).
 - [ ] **Éditer la proposition dans l'UI** (corriger un bloc avant de valider) : indispensable avec un modèle 1,7B.
-- [ ] **Commiter** le travail sur une branche (rien n'est commité).
+- [x] **Commiter** : repo public https://github.com/PhilDaiguille/PhpDocIris (historique neuf ; clé privée dev du vault non commitée, à régénérer par chaque dev).
 
 ## 🟠 Important
 
