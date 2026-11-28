@@ -1,6 +1,6 @@
 # PhpDocIris — État & roadmap
 
-Outil de maintenance des traductions de la documentation PHP (`php/doc-en` → `php/doc-es` pour commencer) :
+Outil de maintenance des traductions de la documentation PHP (`php/doc-en` → `php/doc-es`, `php/doc-fr`… une ligne par projet) :
 détecter ce qui a changé, proposer une mise à jour assistée par IA, la faire relire par un humain, ouvrir la PR.
 
 _Dernière mise à jour : 2026-11-28._
@@ -14,7 +14,7 @@ _Dernière mise à jour : 2026-11-28._
 - Docker Compose : `php`, `worker`, `database`, `ollama`, `ollama-pull` (modèle dans un volume).
 - Auth GitHub OAuth, liste blanche `ALLOWED_GITHUB_LOGINS`.
 - UI Twig + Symfony UX (Twig/Live Components, Stimulus, Turbo, UX Icons) + Tailwind v4, DA de doc.php.net, liens externes en nouvel onglet.
-- 101 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
+- 116 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
 - `CLAUDE.md` + 4 skills (`.claude/skills/`).
 
 ### Synchronisation (GitHub)
@@ -38,10 +38,19 @@ _Dernière mise à jour : 2026-11-28._
 - Sortie nettoyée (`/no_think`, fences…) et ré-indentée ; `EN-Revision` avancée seulement si tout est appliqué (sinon `Status: wip`).
 - Modèle par défaut `qwen3:1.7b`, sortie plafonnée (`num_predict`), `AI_NUM_THREADS` (≈ 90 tok/s au lieu de 0,5 en Docker).
 
+### Règles de style & glossaire
+- Glossaire par projet (`/projects/{id}/glossary`) : chaque entrée est un **terme** (envoyé au modèle, seulement si le bloc le contient)
+  ou une **tournure interdite** (avertissement `StyleChecker` sur la proposition générée ou corrigée, portage de `check-style-fr.mjs` de doc-fr).
+- Guides du dépôt cible importés : `TRADUCTIONS.txt` (doc-fr, `INTERDIT`) et `diccionario.md` (doc-es : vocabulaire + erreurs `❌`).
+- Synchro du glossaire toutes les heures et par bouton : les entrées du dépôt suivent le dépôt ; celles créées sur le site gagnent et ne sont jamais touchées.
+
 ### Revue & publication
 - Panneau live sur l'issue (rafraîchi toutes les 2 s) : progression « bloc x/y », diff proposée, erreurs à vérifier.
 - Valider / Refuser (Workflow `synchronization_issue`, publication impossible sans validation).
 - PR : fork **du relecteur connecté**, un seul commit via l'API Git Data, branche `sync/<lang>-<issue>`, « Closes #n », jamais sur `main`/`master`.
+- Avant de pousser, le fichier traduit est relu sur le commit de base : s'il a changé sur GitHub depuis la génération, la PR est refusée
+  (« regénère ») au lieu d'écraser le travail d'un autre traducteur. Un nouveau fichier déjà créé en amont est refusé de la même façon.
+- **Qualité par modèle** sur le dashboard : propositions validées et part corrigée à la main par le relecteur.
 
 ### Fichiers sans issue
 - Page Projets : graphique revcheck de la langue + toutes les listes revcheck (à mettre à jour, pas encore traduits, sans EN-Revision,
@@ -52,6 +61,15 @@ _Dernière mise à jour : 2026-11-28._
 - Bloc rendu identique par le modèle (seuls les retours à la ligne changent) → texte ES d'origine gardé tel quel.
 - Avant chaque PR, le fork est synchronisé avec l'amont (`merge-upstream`). Si l'amont a modifié ses workflows
   GitHub Actions, GitHub refuse à une OAuth App sans scope `workflow` : message clair + lien « Sync fork » (clic humain).
+
+### Exploitation
+- `/runs` : historique des générations IA (moteur, modèle, durée, résultat) et tâches Messenger en échec (relancer / supprimer).
+- Dashboard : bandeau si Ollama est injoignable ou si `AI_MODEL` n'est pas téléchargé.
+- **Mode autonome** par projet : à chaque synchro, les nouvelles issues « mise à jour » sont générées automatiquement
+  (pas les nouveaux fichiers, qui demandent un Maintainer humain ; pas de nouvel essai après un échec). La validation humaine reste obligatoire.
+- `app:ai:benchmark` : rejoue de vrais cas doc-es (`tests/fixtures/benchmark/`) et écrit `docs/benchmarks/<date>-<modèle>.md`.
+- Sauvegarde Postgres quotidienne (`database-backup` dans `compose.prod.yaml`, 7 jours gardés).
+- Fichiers `.ent` : alignés sur les noms d'entités, sans contrôle « document XML ».
 
 ### Jetons GitHub par utilisateur
 - Le login GitHub demande `public_repo` ; le jeton OAuth est stocké **chiffré** (libsodium) par utilisateur, seulement s'il est dans la liste blanche.
@@ -75,20 +93,23 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Synchronisation toutes les heures (`SyncAllProjects` dans `src/Schedule.php`) avec le `GITHUB_TOKEN` de service ; rien ne tourne s'il est vide.
 - [x] Issues fermées sur GitHub : marquées « fermée » à la synchro et masquées des listes (rouvertes si elles reviennent).
 - [x] Écran du **glossaire** par projet (`/projects/{id}/glossary`, lien depuis Projets), envoyé au modèle à chaque traduction.
-- [ ] Benchmark versionné (`app:ai:benchmark`) et essai de `qwen3:4b` si la RAM du VPS le permet.
+- [x] Benchmark versionné (`app:ai:benchmark`) : `qwen3:1.7b` reste le meilleur choix, `qwen3:4b` est plus lent et répond souvent en anglais (voir `docs/benchmarks/`).
 - [x] CI : décommenter base de test + PHPUnit + `schema:validate` dans `.github/workflows/ci.yaml`.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
-      `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama.
+      `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama + `database-backup`.
+- [ ] Ajouter `php/doc-fr` sur le site (le flux est testé de bout en bout, `TRADUCTIONS.txt` est importé) et faire une première PR réelle.
+- [ ] Copier les sauvegardes hors du VPS (le volume `database_backups` reste sur la même machine).
 
 ## 🟡 Plus tard / nettoyage
 
 - [ ] Vérifier que l'org `php` n'applique pas de « OAuth App access restrictions » (sinon : faire approuver l'app, ou passer à une GitHub App).
 - [x] Synchro planifiée : jeton `GITHUB_TOKEN` de service (à mettre dans le coffre prod).
 - [x] Ancien flux segment par segment supprimé (`TranslationReview`, `TranslateSegment`, entité `Translation`).
-- [ ] Page d'historique des traitements (`TranslationRun` est enregistré, pas affiché).
-- [ ] Afficher les messages Messenger en échec (transport `failed`).
-- [ ] Cas non gérés : fichiers `.ent`, moteur Argos (« Broken XML » est affiché, la correction reste manuelle).
-- [ ] Mode autonome configurable (générer automatiquement à la synchro, toujours avec validation humaine).
+- [x] Page d'historique des traitements (`/runs`).
+- [x] Messages Messenger en échec affichés, relançables (`/runs`).
+- [x] Fichiers `.ent` gérés. Moteur Argos abandonné : Ollama suffit et Argos ne garde pas le balisage. « Broken XML » reste à corriger à la main.
+- [x] Mode autonome configurable (mises à jour seulement).
+- [ ] Nouveaux fichiers `.ent` : la traduction ligne par ligne d'un fichier d'entités n'a pas été essayée sur un vrai cas.
 - [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
 
 ---
@@ -99,5 +120,7 @@ _Dernière mise à jour : 2026-11-28._
 |---|---|
 | Règles d'architecture, commandes | `CLAUDE.md`, `AGENTS.md` |
 | Pipeline issue → PR | `.claude/skills/doc-sync-workflow/SKILL.md` |
+| Benchmarks |  `docs/benchmarks/`, cas dans `tests/fixtures/benchmark/` |
+| Contribuer / ajouter une langue | `CONTRIBUTING.md`, `docs/add-a-language.md` |
 | Moteurs / modèles | `.claude/skills/translation-engine/SKILL.md`, `prompts/` |
 | Config IA | `.env` (`AI_*`), `config/packages/ai.yaml` |

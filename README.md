@@ -1,60 +1,36 @@
-# Symfony Docker
+# PhpDocIris
 
-A [Docker](https://www.docker.com/)-based installer and runtime for the [Symfony](https://symfony.com) web framework,
-with [FrankenPHP](https://frankenphp.dev) and [Caddy](https://caddyserver.com/) inside!
+Keeps translations of the PHP manual in sync with the English source.
+It reads the sync issues of a translation repository (first target: `php/doc-en` → `php/doc-es`), finds which files
+and blocks changed in English, proposes an update with a local AI model (Ollama), validates it deterministically,
+and opens a pull request **only after a human approved it**.
 
-Coding-agents ready: ships with a [Dev Container](https://containers.dev/) and a [one-page guide](docs/agents.md)
-to run [OpenCode](https://opencode.ai), [Claude Code](https://claude.ai/claude-code), or any AI coding assistant,
-against a local or a remote model, with an optional network sandbox.
+- Only the blocks that changed in English are rewritten; markup, entities and code are never sent to the model as text to translate.
+- Every proposal is checked (tags, entities, identifiers, XML, language, the target repo's style rules) before a human sees it.
+- PRs are opened from the reviewer's own fork, on a dedicated branch, never on `master`.
 
-![CI](https://github.com/dunglas/symfony-docker/workflows/CI/badge.svg)
+## Getting started
 
-## Getting Started
+```bash
+docker compose build --pull --no-cache
+docker compose up -d --wait              # php, worker, database, ollama (+ model download)
+docker compose exec php bin/console app:project:init
+```
 
-1. If not already done, [install Docker Compose](https://docs.docker.com/compose/install/) (v2.10+)
-2. Run `docker compose build --pull --no-cache` to build fresh images
-3. Run `docker compose up --wait` to set up and start a fresh Symfony project
-4. Open `https://localhost` in your favorite web browser and [accept the auto-generated TLS certificate](https://stackoverflow.com/a/15076602/1352334)
-5. Run `docker compose down --remove-orphans` to stop the Docker containers.
-
-## Features
-
-- Production, development and CI ready
-- Just 1 service by default
-- Super-readable configuration
-- Blazing-fast performance thanks to [the worker mode of FrankenPHP](https://frankenphp.dev/docs/worker/)
-- [Installation of extra Docker Compose services](docs/extra-services.md) with Symfony Flex
-- Automatic HTTPS (in dev and prod)
-- HTTP/3 and [Early Hints](https://symfony.com/blog/new-in-symfony-6-3-early-hints) support
-- Real-time messaging thanks to a built-in [Mercure hub](https://symfony.com/doc/current/mercure.html)
-- [Vulcain](https://vulcain.rocks) support
-- Native [XDebug](docs/xdebug.md) integration
-- [Hot Reloading](https://frankenphp.dev/docs/hot-reload/)
-- [Dev Container](https://containers.dev/) support
-- [AI coding agents](docs/agents.md) with an optional network sandbox
-- Rootless, slim production image
-
-**Enjoy!**
+Open `https://localhost` and sign in with GitHub. You need a GitHub OAuth app (callback
+`https://localhost/connect/github/check`) with `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` in `.env.local`,
+and your login in `ALLOWED_GITHUB_LOGINS`.
 
 ## Docs
 
-1. [Options available](docs/options.md)
-2. [Using Symfony Docker with an existing project](docs/existing-project.md)
-3. [Support for extra services](docs/extra-services.md)
-4. [Deploying in production](docs/production.md)
-5. [Debugging with Xdebug](docs/xdebug.md)
-6. [TLS Certificates](docs/tls.md)
-7. [Using MySQL instead of PostgreSQL](docs/mysql.md)
-8. [Using Alpine Linux instead of Debian](docs/alpine.md)
-9. [Using a Makefile](docs/makefile.md)
-10. [Updating the template](docs/updating.md)
-11. [Troubleshooting](docs/troubleshooting.md)
-12. [Using AI coding agents](docs/agents.md)
+- [Roadmap and current state](ROADMAP.md)
+- [Contributing](CONTRIBUTING.md)
+- [Adding a translation (language)](docs/add-a-language.md)
+- [Model benchmarks](docs/benchmarks/)
+- Architecture and rules for AI coding agents: [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md)
+- Docker setup (from the Symfony Docker template): [options](docs/options.md), [production](docs/production.md),
+  [TLS](docs/tls.md), [Xdebug](docs/xdebug.md), [troubleshooting](docs/troubleshooting.md)
 
 ## License
 
-Symfony Docker is available under the MIT License.
-
-## Credits
-
-Created by [Kévin Dunglas](https://dunglas.dev), co-maintained by [Maxime Helias](https://twitter.com/maxhelias) and sponsored by [Les-Tilleuls.coop](https://les-tilleuls.coop).
+MIT. The Docker setup comes from [Symfony Docker](https://github.com/dunglas/symfony-docker) by Kévin Dunglas.

@@ -43,8 +43,8 @@ Layers per context: `Domain/` (entities, value objects, interfaces — no framew
 9. Secrets go in the vault (`bin/console secrets:set`) or `.env.local`, never in `.env`. User tokens are only stored encrypted.
 
 ## AI configuration
-- `.env`: `AI_MODEL` (default `qwen3:0.6b`), `AI_ENDPOINT`, `AI_TEMPERATURE`, `AI_THINK` (false = skip Qwen3 reasoning), `AI_TIMEOUT` (scoped `ollama.client`), `TRANSLATION_ENGINE` (`symfony_ai` | `fake`).
-- Default model `qwen3:1.7b` (benchmark on real php/doc-es update blocks: 3/3 valid, keeps ES wording/line breaks, ~3–12 s/block on CPU).
+- `.env`: `AI_MODEL` (default `qwen3:1.7b`), `AI_ENDPOINT`, `AI_TEMPERATURE`, `AI_THINK` (false = skip Qwen3 reasoning), `AI_TIMEOUT` (scoped `ollama.client`), `TRANSLATION_ENGINE` (`symfony_ai` | `fake`).
+- Default model `qwen3:1.7b` (`app:ai:benchmark`, `docs/benchmarks/`: all blocks applied, ~2–6 s/block on CPU). qwen3:4b: slower and often answers in English.
   qwen2.5:1.5b invented markup, qwen3:0.6b reflows lines, gemma3:1b answered in English (now caught by `MarkupValidator`).
 - `AI_NUM_THREADS` (default 4) is critical: llama.cpp uses all cores by default and, in Docker/VPS, generation drops to ~0.5 tok/s (vs ~90).
 - Change model on the same provider: only `AI_MODEL` (then `docker compose run --rm ollama-pull`).
@@ -56,6 +56,7 @@ Layers per context: `Domain/` (entities, value objects, interfaces — no framew
 docker compose up -d --wait                         # php, worker, database, ollama (+ one-shot ollama-pull)
 docker compose exec php bin/console app:project:init            # php/doc-en → php/doc-es
 docker compose exec php bin/console app:translate:test "Hello world" --to=es
+docker compose exec php sh -c "TRANSLATION_ENGINE=symfony_ai AI_MODEL=qwen3:1.7b bin/console app:ai:benchmark"  # versioned report in docs/benchmarks/
 docker compose exec php bin/console tailwind:build --watch      # CSS in dev
 docker compose exec php bin/phpunit                              # tests (engine = fake)
 docker compose restart worker                                    # after any PHP change: the long-running consumer keeps old classes in memory
@@ -122,7 +123,10 @@ Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker 
 issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
 (`GlossaryEntry`, sent with every request). `/projects` shows every revcheck list (`RevcheckClient::fileLists`) + `img-status-lang.php`;
 import also refreshes our published PRs (`PullRequestStateRefresher`), merged ⇒ workflow place `merged`. Test env cache = array. The old segment flow (`Translation`, `TranslateSegment`, `TranslationReview`) was removed.
-Next: Phase 2 rest,
-Phase 3 sync (XML/Markdown parsers, diff via `sebastian/diff`, segment extraction),
-
-Note: the prod image is `debian:slim` without `git` — add it when Phase 2 lands.
+Also done: publish refuses when the target file changed upstream since generation (read at the base sha, never overwrite);
+`FileTranslationProposal::generatedContent` ⇒ dashboard "quality per model" (approved / hand-corrected); `/runs` (TranslationRun history +
+`failed` transport, retry/drop); `OllamaHealth` banner (Ollama down / AI_MODEL not pulled); `Project::autoGenerate` (sync generates new
+update-only issues, status `detected` only); `app:ai:benchmark` (real cases in `tests/fixtures/benchmark/`, reports in `docs/benchmarks/`);
+`.ent` files align on `<!ENTITY name` anchors and skip the XML document check; daily `database-backup` in `compose.prod.yaml`.
+The old "Phase 3" (segment parsers) is dropped: anchor-aligned block updates replaced it. PRs go through the Git Data API, the prod image needs no `git`.
+Next: VPS deployment, doc-fr in production, see `ROADMAP.md`.
