@@ -51,6 +51,18 @@ final class MarkupValidatorTest extends TestCase
         self::assertSame([], $validator->validateRegion($source, $gemma), 'No target given: check skipped');
     }
 
+    public function testAStructureDifferentFromEnglishIsReportedLikeTheDocEsCi(): void
+    {
+        // php/doc-es reference/mysqlinfo/set.xml: an EN <example> missing, prose and entities don't matter.
+        $en = "<sect1 xml:id=\"a\">\n <simpara>Text &null;.</simpara>\n <example><title>One</title><programlisting role=\"php\">x</programlisting></example>\n <example><title>Two</title></example>\n <simpara>End.</simpara>\n</sect1>";
+        $es = "<sect1 xml:id=\"a\">\n <simpara>Texto &null; <emphasis>más</emphasis>.</simpara>\n <example><title>Uno</title><programlisting role=\"php\">x</programlisting></example>\n <simpara>Fin.</simpara>\n</sect1>";
+        $validator = new MarkupValidator();
+
+        self::assertSame(["structure différente de l'EN (EN : example | traduction : simpara), la CI de la traduction la refusera"], $validator->compareStructure($en, $es));
+        self::assertSame([], $validator->compareStructure($en, str_replace(" <simpara>Fin.", " <example><title>Dos</title></example>\n <simpara>Fin.", $es)));
+        self::assertSame([], $validator->compareStructure($en, '<sect1>'), 'Unparsable: left to validateDocument()');
+    }
+
     public function testAShortEnglishSentenceIsCaughtWithoutFlaggingShortSpanish(): void
     {
         // Real qwen3:1.7b echo on touch.xml (changelog row): 7 prose words once tags/entities are removed.

@@ -53,7 +53,7 @@ final readonly class NewFileTranslator
             $body->appliedRegions === $body->regions ? 'ready' : 'wip', // revcheck "Work in progress" while blocks are still English
         );
         $errors = $body->errors;
-        foreach ($this->validator->validateDocument($content) as $error) {
+        foreach ([...$this->validator->validateDocument($content), ...$this->validator->compareStructure($source, $content)] as $error) {
             $errors[] = 'Document : '.$error;
         }
 

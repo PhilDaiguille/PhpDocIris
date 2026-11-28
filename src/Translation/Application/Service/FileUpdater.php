@@ -116,7 +116,7 @@ final readonly class FileUpdater
         }
         $content = $this->bumpRevision(implode("\n", $lines), $enHeadRevision, $applied === \count($regions));
 
-        foreach ($this->validator->validateDocument($content) as $error) {
+        foreach ([...$this->validator->validateDocument($content), ...$this->validator->compareStructure($enNew, $content)] as $error) {
             $errors[] = 'Document : '.$error;
         }
 

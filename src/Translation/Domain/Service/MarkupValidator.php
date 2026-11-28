@@ -10,6 +10,11 @@ final class MarkupValidator
     /** Elements whose content is code/identifier and must stay byte-identical. */
     private const string IDENTIFIER_TAGS = 'function|varname|constant|classname|methodname|parameter|type|filename|code|interfacename|property|enumname|literal';
 
+    /** Mirrors doc-base check-structure.php. */
+    private const array STRUCTURAL_ATTRIBUTES = ['role', 'choice', 'class', 'xml:id', 'rep', 'href', 'xpointer'];
+
+    private const array TEXT_CONTAINERS = ['para', 'simpara', 'term', 'title', 'titleabbrev', 'refpurpose', 'refname', 'member', 'entry', 'literallayout', 'programlisting', 'screen', 'seg', 'segtitle', 'synopsis'];
+
     /** Frequent English function words: rare in other languages' prose. */
     private const array ENGLISH_STOPWORDS = ['the', 'and', 'is', 'are', 'with', 'of', 'to', 'this', 'that', 'which', 'for', 'be', 'an', 'it', 'by', 'from', 'will', 'can', 'not', 'or', 'as'];
 
@@ -62,6 +67,63 @@ final class MarkupValidator
         libxml_use_internal_errors($previous);
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Same check as php/doc-es CI (doc-base scripts/translation/check-structure.php): the tree of
+     * block elements must match EN, text containers are not entered.
+     *
+     * @return list<string>
+     */
+    public function compareStructure(string $en, string $translation): array
+    {
+        [$a, $b] = [$this->skeleton($en), $this->skeleton($translation)];
+        if (null === $a || null === $b) {
+            return []; // unparsable: validateDocument() reports it
+        }
+        for ($i = 0, $n = max(\count($a), \count($b)); $i < $n; ++$i) {
+            if (($a[$i] ?? '') !== ($b[$i] ?? '')) {
+                return [\sprintf("structure différente de l'EN (EN : %s | traduction : %s), la CI de la traduction la refusera", trim($a[$i] ?? '(rien)'), trim($b[$i] ?? '(rien)'))];
+            }
+        }
+
+        return [];
+    }
+
+    /** @return list<string>|null */
+    private function skeleton(string $xml): ?array
+    {
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $document->loadXML((string) preg_replace('/&[\w.:-]+;/', '', $xml), \LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$loaded || !$document->documentElement instanceof \DOMElement) {
+            return null;
+        }
+        $skeleton = [];
+        $walk = static function (\DOMElement $element, string $depth) use (&$walk, &$skeleton): void {
+            if ('authorgroup' === $element->nodeName && str_starts_with($element->getAttribute('xml:id'), 'translators')) {
+                return; // translator credits only exist in translations
+            }
+            $attributes = [];
+            foreach (self::STRUCTURAL_ATTRIBUTES as $name) {
+                if ('' !== $value = $element->getAttribute($name)) {
+                    $attributes[] = "{$name}={$value}";
+                }
+            }
+            $skeleton[] = $depth.$element->nodeName.([] === $attributes ? '' : '('.implode(',', $attributes).')');
+            if (!\in_array($element->nodeName, self::TEXT_CONTAINERS, true)) {
+                foreach ($element->childNodes as $child) {
+                    if ($child instanceof \DOMElement) {
+                        $walk($child, $depth.' ');
+                    }
+                }
+            }
+        };
+        $walk($document->documentElement, '');
+
+        return $skeleton;
     }
 
     private function strayLessThan(string $text): int
