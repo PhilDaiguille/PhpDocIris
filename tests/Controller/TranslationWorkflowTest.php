@@ -37,6 +37,8 @@ final class TranslationWorkflowTest extends WebTestCase
 
     private ?JsonMockResponse $forkSync = null;
 
+    private string $esAtBase = self::ES;
+
     public function testFromOutdatedFileToPullRequest(): void
     {
         $client = self::createClient();
@@ -257,6 +259,40 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertCount(0, array_filter($this->calls, static fn (array $c): bool => str_ends_with($c[1], '/git/refs')), 'Stopped before touching branches');
     }
 
+    public function testATranslationEditedUpstreamSinceGenerationIsNotOverwritten(): void
+    {
+        $this->esAtBase = str_replace('contiene', 'guarda', self::ES); // a translator merged a fix meanwhile
+        $client = self::createClient();
+        $client->disableReboot();
+        self::getContainer()->set('github.client', $this->fakeGitHub());
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        self::getContainer()->get(GitHubCredentials::class)->store('octocat', 'octocat-oauth-token', 'read:user,user:email,public_repo');
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $issue = new SynchronizationIssue($project, 1647, '[Sync EN] x', 'u');
+        $file = $issue->addFileChange('features/http-auth.xml', FileChangeType::Modified);
+        $issue->setStatus('approved');
+        $proposal = new FileTranslationProposal($file);
+        $proposal->start(self::ES);
+        $proposal->complete(new \App\Translation\Domain\ValueObject\FileUpdateResult('new', 1, 1, [], 'fake', 'm'));
+        $proposal->approve();
+        foreach ([$project, $issue, $proposal] as $entity) {
+            $em->persist($entity);
+        }
+        $em->flush();
+        $client->loginUser(new User('octocat'));
+
+        $crawler = $client->request('GET', '/issues/'.$issue->getId());
+        $client->submit($crawler->selectButton('Créer la PR')->form());
+        $client->followRedirect();
+
+        $em->clear();
+        $pr = $em->getRepository(PullRequest::class)->findOneBy([]);
+        self::assertSame('failed', $pr->getState());
+        self::assertStringContainsString('features/http-auth.xml', (string) $pr->getError());
+        self::assertStringContainsString('Regénère', (string) $pr->getError());
+        self::assertCount(0, array_filter($this->calls, static fn (array $c): bool => str_ends_with($c[1], '/git/trees')), 'Nothing pushed');
+    }
+
     public function testAnInvalidManualPathIsRejected(): void
     {
         $client = self::createClient();
@@ -372,6 +408,7 @@ final class TranslationWorkflowTest extends WebTestCase
 
             return match (true) {
                 str_contains($url, 'raw.githubusercontent.com/php/doc-es/master/') => new MockResponse(self::ES),
+                str_contains($url, 'raw.githubusercontent.com/php/doc-es/base-sha/') => new MockResponse($this->esAtBase),
                 '/repos/php/doc-en/commits' === $path => new JsonMockResponse([['sha' => 'bbbbbbb']]),
                 str_contains($url, 'raw.githubusercontent.com/php/doc-en/aaaaaaa/') => new MockResponse(self::EN_OLD),
                 str_contains($url, 'raw.githubusercontent.com/php/doc-en/ccccccc/') => new MockResponse("<?xml version=\"1.0\"?>\n<!-- \$Revision\$ -->\n<sect1>\n <para>\n  Short text.\n </para>\n <programlisting>\n<![CDATA[\necho strlen(\$s);\n]]>\n </programlisting>\n</sect1>\n"),

@@ -25,11 +25,12 @@ final readonly class GitHubPullRequestPublisher
     }
 
     /**
-     * @param array<string, string> $files path => full new content
+     * @param array<string, string>      $files    path => full new content
+     * @param array<string, string|null> $expected path => content the proposal was built on (null = file must not exist yet)
      *
      * @return array{number: int, url: string, head: string}
      */
-    public function publish(string $upstream, string $baseBranch, string $branch, array $files, string $commitMessage, string $title, string $body, bool $draft = true): array
+    public function publish(string $upstream, string $baseBranch, string $branch, array $files, string $commitMessage, string $title, string $body, bool $draft = true, array $expected = []): array
     {
         if ('' === $this->tokens->token()) {
             throw new \LogicException("Aucun jeton GitHub : reconnecte-toi pour autoriser l'app (scope public_repo).");
@@ -43,6 +44,7 @@ final readonly class GitHubPullRequestPublisher
         $this->syncFork($fork, $baseBranch);
 
         $baseSha = $this->call('GET', "/repos/{$upstream}/git/ref/heads/{$baseBranch}")['object']['sha'];
+        $this->assertUnchanged($upstream, $baseSha, $expected);
         $baseTree = $this->call('GET', "/repos/{$upstream}/git/commits/{$baseSha}")['tree']['sha'];
         $tree = $this->call('POST', "/repos/{$fork}/git/trees", ['base_tree' => $baseTree, 'tree' => array_map(
             static fn (string $path, string $content): array => ['path' => $path, 'mode' => '100644', 'type' => 'blob', 'content' => $content],
@@ -65,6 +67,27 @@ final readonly class GitHubPullRequestPublisher
         ]);
 
         return ['number' => $pr['number'], 'url' => $pr['html_url'], 'head' => $head];
+    }
+
+    /**
+     * We push whole files: if upstream edited one since the AI read it, publishing would silently erase that edit.
+     * Read at the base sha (not the branch name: raw.githubusercontent.com caches branches for minutes).
+     *
+     * @param array<string, string|null> $expected
+     */
+    private function assertUnchanged(string $upstream, string $baseSha, array $expected): void
+    {
+        $changed = [];
+        foreach ($expected as $path => $content) {
+            $response = $this->client->request('GET', "https://raw.githubusercontent.com/{$upstream}/{$baseSha}/{$path}", $this->options());
+            $current = 404 === $response->getStatusCode() ? null : $response->getContent();
+            if ($current !== $content) {
+                $changed[] = $path;
+            }
+        }
+        if ([] !== $changed) {
+            throw new \DomainException(\sprintf('Modifié sur %s depuis la génération : %s. Regénère la proposition pour ne pas écraser ces changements.', $upstream, implode(', ', $changed)));
+        }
     }
 
     private function ensureFork(string $upstream): string

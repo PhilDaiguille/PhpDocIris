@@ -44,10 +44,11 @@ final readonly class PublishIssuePullRequestHandler
         }
 
         try {
-            $files = [];
+            [$files, $expected] = [[], []];
             foreach ($this->entityManager->getRepository(FileTranslationProposal::class)->findBy(['file' => $issue->getFileChanges()->toArray(), 'status' => ProposalStatus::Approved]) as $proposal) {
                 if ($proposal->hasChanges()) {
                     $files[$proposal->getFile()->getPath()] = (string) $proposal->getProposedContent();
+                    $expected[$proposal->getFile()->getPath()] = $proposal->isNewFile() ? null : $proposal->getOriginalContent();
                 }
             }
             if ([] === $files) {
@@ -65,6 +66,7 @@ final readonly class PublishIssuePullRequestHandler
                 $this->title($issue),
                 $this->body($issue, array_keys($files)),
                 $command->draft,
+                $expected,
             ));
 
             $pullRequest->markOpened($pr['number'], $pr['url']);
