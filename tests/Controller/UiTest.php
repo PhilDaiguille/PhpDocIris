@@ -86,6 +86,33 @@ final class UiTest extends WebTestCase
         self::assertSame('approved', $this->em->find(SynchronizationIssue::class, $issue->getId())->getStatus());
     }
 
+    public function testReviewPageListsOnlyIssuesWaitingForADecision(): void
+    {
+        $waiting = $this->createIssue();
+        foreach (['analyze', 'translate', 'request_review'] as $t) {
+            self::getContainer()->get('state_machine.synchronization_issue')->apply($waiting, $t);
+        }
+        $this->em->flush();
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/review');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('a[href="/issues/'.$waiting->getId().'"]');
+        self::assertSelectorCount(1, 'tbody tr');
+    }
+
+    public function testReviewPageSaysWhenThereIsNothingToReview(): void
+    {
+        $this->createIssue(); // detected, not waiting for review
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/review');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('main', 'Rien à relire');
+    }
+
     public function testReviewerCanApproveAProposedTranslation(): void
     {
         $issue = $this->createIssue();
@@ -99,9 +126,6 @@ final class UiTest extends WebTestCase
         $this->em->flush();
 
         $this->client->loginUser(new User('octocat'));
-
-        $this->client->request('GET', '/review');
-        self::assertAnySelectorTextContains('code', 'Hola');
 
         $component = $this->createLiveComponent('TranslationReview', ['translation' => $translation], $this->client)
             ->actingAs(new User('octocat'));

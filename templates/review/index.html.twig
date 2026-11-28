@@ -3,12 +3,11 @@
 {% block title %}Revue{% endblock %}
 
 {% block body %}
-    <h1>Traductions à valider</h1>
-    <div class="space-y-6">
-        {% for translation in translations %}
-            <twig:TranslationReview :translation="translation" />
-        {% else %}
-            <p class="text-sm">Rien à réviser.</p>
-        {% endfor %}
-    </div>
+    <h1>Propositions à relire</h1>
+    <p class="mb-4 px-2 text-sm">Issues dont la proposition de l'IA attend ta décision : ouvre-la pour relire la diff, corriger si besoin, puis valider ou refuser.</p>
+    {% if issues is empty %}
+        <p class="px-2 text-sm">Rien à relire pour l'instant.</p>
+    {% else %}
+        {{ include('issue/_table.html.twig', {issues: issues}) }}
+    {% endif %}
 {% endblock %}

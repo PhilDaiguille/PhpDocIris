@@ -83,7 +83,7 @@ _Dernière mise à jour : 2026-11-28._
 
 - [ ] Vérifier que l'org `php` n'applique pas de « OAuth App access restrictions » (sinon : faire approuver l'app, ou passer à une GitHub App).
 - [ ] Synchro planifiée : choisir son jeton (`GITHUB_TOKEN` de service ou dernier admin connecté).
-- [ ] Supprimer l'ancien flux segment par segment (`/review`, `TranslateSegment`, entité `Translation`) ou le réutiliser.
+- [ ] Supprimer l'ancien flux segment par segment (composant `TranslationReview`, `TranslateSegment`, entité `Translation`) : `/review` est devenue la file des issues à relire.
 - [ ] Page d'historique des traitements (`TranslationRun` est enregistré, pas affiché).
 - [ ] Afficher les messages Messenger en échec (transport `failed`).
 - [ ] Cas non gérés : fichiers `.ent`, détection « Broken XML », moteur Argos.
