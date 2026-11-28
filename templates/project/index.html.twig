@@ -35,7 +35,7 @@
                 {% if check %}
                     <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_1fr]">
                         <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer" class="plain">
-                            <img src="{{ check.image }}" alt="État de la traduction {{ project.targetLanguage }} selon doc.php.net (à jour, obsolètes, manquants, sans EN-Revision)" class="w-full" loading="lazy" width="1024" height="576">
+                            <img src="{{ check.image }}" alt="État de la traduction {{ project.targetLanguage }} selon doc.php.net (à jour, obsolètes, manquants, sans EN-Revision), ouvre revcheck dans un nouvel onglet" class="w-full" loading="lazy" width="1024" height="576">
                         </a>
                         <div>
                             <p class="mb-3 text-sm">Fichiers relevés par <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer">revcheck</a> (mis à jour quelques fois par jour). Un clic sur un fichier le traite sans issue GitHub : vérification de révision, PR existantes, génération et revue (PR sans « Closes »).</p>

@@ -37,6 +37,8 @@
         content: "↗" / " (nouvel onglet)";
         @apply ml-0.5 text-[0.75em] no-underline;
     }
+    /* Image links: the arrow would wrap under the image; the alt text says "nouvel onglet" instead. */
+    a[target="_blank"]:has(> img)::after { content: none; }
 
     main a:not(.btn, .plain) {
         @apply border-b border-current text-php-link no-underline hover:text-php-link-hover focus-visible:text-php-link-hover;
