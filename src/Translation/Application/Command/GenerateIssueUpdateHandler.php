@@ -75,8 +75,7 @@ final readonly class GenerateIssueUpdateHandler
         $file = $proposal->getFile();
         $branch = $project->getDefaultBranch();
         $target = new LanguageCode($project->getTargetLanguage());
-        // Project glossary wins over the target repo's dictionary (diccionario.md vocabulary).
-        $glossary = [...$this->style->vocabulary($project), ...$this->glossary->glossaryFor($project, $target)];
+        $glossary = $this->glossary->glossaryFor($project, $target);
         $progress = function (int $done, int $total) use ($proposal): void {
             $proposal->progress($done, $total);
             $this->entityManager->flush(); // the UI polls this

@@ -6,6 +6,7 @@ namespace App\Translation\Infrastructure\Persistence;
 
 use App\Repository\Domain\Entity\Project;
 use App\Translation\Domain\Entity\GlossaryEntry;
+use App\Translation\Domain\Entity\GlossaryKind;
 use App\Translation\Domain\Repository\GlossaryRepositoryInterface;
 use App\Translation\Domain\ValueObject\LanguageCode;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -23,11 +24,22 @@ final class DoctrineGlossaryRepository extends ServiceEntityRepository implement
 
     public function glossaryFor(Project $project, LanguageCode $targetLanguage): array
     {
-        $glossary = [];
-        foreach ($this->findBy(['project' => $project, 'targetLanguage' => $targetLanguage->value], ['term' => 'ASC']) as $entry) {
-            $glossary[$entry->getTerm()] = $entry->getTranslation();
+        return $this->map($project, $targetLanguage, GlossaryKind::Term);
+    }
+
+    public function forbiddenFor(Project $project, LanguageCode $targetLanguage): array
+    {
+        return $this->map($project, $targetLanguage, GlossaryKind::Forbidden);
+    }
+
+    /** @return array<string, string> */
+    private function map(Project $project, LanguageCode $targetLanguage, GlossaryKind $kind): array
+    {
+        $map = [];
+        foreach ($this->findBy(['project' => $project, 'targetLanguage' => $targetLanguage->value, 'kind' => $kind], ['term' => 'ASC']) as $entry) {
+            $map[$entry->getTerm()] = $entry->getTranslation();
         }
 
-        return $glossary;
+        return $map;
     }
 }

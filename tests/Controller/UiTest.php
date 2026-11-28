@@ -148,6 +148,40 @@ final class UiTest extends WebTestCase
         self::assertSame([], $glossary->glossaryFor($project, new \App\Translation\Domain\ValueObject\LanguageCode('es')));
     }
 
+    public function testStyleGuideIsImportedFromTheTargetRepoThenEditedOnTheSite(): void
+    {
+        $project = $this->createIssue()->getProject();
+        $this->client->disableReboot(); // keep the fake GitHub across requests
+        self::getContainer()->set('github.client', new MockHttpClient(static fn (string $method, string $url): MockResponse => str_ends_with($url, '/diccionario.md')
+            ? new MockResponse("| `callback` | retrollamada |\n* ❌ `preveer` &rarr; la forma correcta es \"prever\"\n")
+            : new MockResponse('', ['http_code' => 404])));
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
+
+        $this->client->submitForm('Importer depuis le dépôt');
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('body', '2 entrée(s) importée(s)');
+
+        $this->client->submitForm('Ajouter', [
+            'glossary_entry[kind]' => 'forbidden',
+            'glossary_entry[term]' => 'librería',
+            'glossary_entry[translation]' => 'biblioteca',
+        ]);
+        $glossary = self::getContainer()->get(\App\Translation\Domain\Repository\GlossaryRepositoryInterface::class);
+        $es = new \App\Translation\Domain\ValueObject\LanguageCode('es');
+        self::assertSame(['callback' => 'retrollamada'], $glossary->glossaryFor($project, $es));
+        self::assertSame(['librería' => 'biblioteca', 'preveer' => 'prever'], $glossary->forbiddenFor($project, $es));
+
+        $style = self::getContainer()->get(\App\Translation\Application\Service\StyleGuide::class);
+        self::assertSame(['Ligne 1 : « preveer » → « prever » (trouvé : « Preveer »)'], $style->errors($project, 'a.xml', '<para>Preveer</para>'));
+
+        $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
+        $this->client->submitForm('Importer depuis le dépôt');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('body', 'Rien de nouveau');
+    }
+
     public function testIssuesClosedOnGitHubAreHiddenFromTheList(): void
     {
         $issue = $this->createIssue();

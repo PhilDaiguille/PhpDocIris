@@ -10,8 +10,8 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity]
-#[ORM\UniqueConstraint(columns: ['project_id', 'target_language', 'term'])]
-#[UniqueEntity(fields: ['project', 'targetLanguage', 'term'], message: 'Ce terme est déjà dans le glossaire.')]
+#[ORM\UniqueConstraint(columns: ['project_id', 'target_language', 'kind', 'term'])]
+#[UniqueEntity(fields: ['project', 'targetLanguage', 'kind', 'term'], message: 'Ce terme est déjà dans le glossaire.')]
 class GlossaryEntry
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
@@ -28,6 +28,8 @@ class GlossaryEntry
         #[ORM\Column(length: 200)]
         #[Assert\NotBlank]
         private string $translation,
+        #[ORM\Column(length: 20, enumType: GlossaryKind::class, options: ['default' => 'term'])]
+        private GlossaryKind $kind = GlossaryKind::Term,
     ) {
     }
 
@@ -54,5 +56,10 @@ class GlossaryEntry
     public function getTranslation(): string
     {
         return $this->translation;
+    }
+
+    public function getKind(): GlossaryKind
+    {
+        return $this->kind;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Repository\Domain\Entity\Project;
+use App\Translation\Application\Service\StyleGuide;
 use App\Translation\Domain\Entity\GlossaryEntry;
 use App\Translation\UI\Form\GlossaryEntryInput;
 use App\Translation\UI\Form\GlossaryEntryType;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
-/** Terms the model must always translate the same way (sent with every request, see prompts/translator.md). */
+/** Project style rules: terms the model must translate one way, wordings flagged on proposals (see StyleGuide). */
 #[Route('/projects/{id}/glossary')]
 final class GlossaryController extends AbstractController
 {
@@ -30,7 +31,7 @@ final class GlossaryController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var GlossaryEntryInput $input */
             $input = $form->getData();
-            $entry = new GlossaryEntry($project, $project->getTargetLanguage(), trim($input->term), trim($input->translation));
+            $entry = new GlossaryEntry($project, $project->getTargetLanguage(), trim($input->term), trim($input->translation), $input->kind);
 
             $violations = $validator->validate($entry); // same term twice
             if (0 === \count($violations)) {
@@ -47,8 +48,22 @@ final class GlossaryController extends AbstractController
             'project' => $project,
             'form' => $form,
             'entries' => $entityManager->getRepository(GlossaryEntry::class)
-                ->findBy(['project' => $project, 'targetLanguage' => $project->getTargetLanguage()], ['term' => 'ASC']),
+                ->findBy(['project' => $project, 'targetLanguage' => $project->getTargetLanguage()], ['kind' => 'ASC', 'term' => 'ASC']),
+            'guide_files' => StyleGuide::FILES,
         ]);
+    }
+
+    #[Route('/import', name: 'app_glossary_import', methods: ['POST'])]
+    public function import(Project $project, Request $request, StyleGuide $styleGuide): RedirectResponse
+    {
+        if (!$this->isCsrfTokenValid('glossary-import', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $added = $styleGuide->import($project);
+        $this->addFlash('success', 0 === $added ? 'Rien de nouveau dans le guide du dépôt.' : \sprintf('%d entrée(s) importée(s) depuis le dépôt.', $added));
+
+        return $this->redirectToRoute('app_glossary', ['id' => $project->getId()]);
     }
 
     #[Route('/{entry}/delete', name: 'app_glossary_delete', methods: ['POST'])]

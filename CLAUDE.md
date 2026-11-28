@@ -113,9 +113,10 @@ prose blocks translated one by one with CONTEXT (file path + previous translated
 `EN-Revision/Maintainer (logged-in reviewer)/Status: ready|wip` + `Reviewed: no`. Files with `<?do-not-translate?>` (redirects.xml)
 are status `do_not_translate` and never sent to the model. Model output is sanitized (/no_think, delimiters, fences) and
 re-indented and re-wrapped at 80 columns (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
-Target-repo style guide (`StyleGuide`, cached 1h): php/doc-fr `TRADUCTIONS.txt` (`INTERDIT : "X" → "Y"`, its CI `check-style-fr.mjs`) and
-php/doc-es `diccionario.md` (`❌` common errors) ⇒ `StyleChecker` warnings on generated/edited proposals; diccionario.md vocabulary
-tables (not "Vocabulario específico") are merged under the project glossary. The engine only sends glossary terms present in the block.
+Style rules live in the project glossary (`GlossaryEntry::kind`: `term` ⇒ sent to the model, only when the block contains it;
+`forbidden` ⇒ `StyleChecker` warnings on generated/edited proposals, port of php/doc-fr CI `check-style-fr.mjs`), edited on
+`/projects/{id}/glossary`. "Importer depuis le dépôt" (`StyleGuide::import`) seeds them from the target repo's `TRADUCTIONS.txt`
+(doc-fr `INTERDIT`) / `diccionario.md` (doc-es vocabulary + `❌` errors, not "Vocabulario específico"); only adds missing entries.
 Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
 issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
 (`GlossaryEntry`, sent with every request). `/projects` shows every revcheck list (`RevcheckClient::fileLists`) + `img-status-lang.php`;
