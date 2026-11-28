@@ -15,3 +15,31 @@ services:
     image: ${IMAGES_PREFIX:-}app-php-prod
     environment:
       APP_SECRET: ${APP_SECRET}
+
+  # Daily pg_dump into the database_backups volume, dumps older than 7 days rotated out.
+  # Restore: docker compose exec -T database-backup sh -c 'gunzip -c /backups/<date>.sql.gz | psql'
+  database-backup:
+    image: postgres:${POSTGRES_VERSION:-17}-alpine
+    environment:
+      PGHOST: database
+      PGUSER: ${POSTGRES_USER:-app}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
+      PGDATABASE: ${POSTGRES_DB:-app}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          day=$$(date +%F)
+          pg_dump --no-owner | gzip > /backups/$$day.sql.gz.tmp && mv /backups/$$day.sql.gz.tmp /backups/$$day.sql.gz
+          find /backups -name '*.sql.gz' -mtime +7 -delete
+          sleep 86400
+        done
+    volumes:
+      - database_backups:/backups
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  database_backups:
