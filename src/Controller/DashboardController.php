@@ -8,6 +8,7 @@ use App\Repository\Domain\Entity\Project;
 use App\Synchronization\Application\Query\DashboardStats;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Synchronization\Infrastructure\PhpNet\RevcheckClient;
+use App\Translation\Infrastructure\TranslationEngine\SymfonyAi\OllamaHealth;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class DashboardController extends AbstractController
 {
     #[Route('/', name: 'app_dashboard', methods: ['GET'])]
-    public function __invoke(DashboardStats $stats, EntityManagerInterface $entityManager, RevcheckClient $revcheck): Response
+    public function __invoke(DashboardStats $stats, EntityManagerInterface $entityManager, RevcheckClient $revcheck, OllamaHealth $ollama): Response
     {
         // revcheck only knows the official php/doc-* translations
         $phpDocProjects = array_filter(
@@ -25,6 +26,7 @@ final class DashboardController extends AbstractController
         );
 
         return $this->render('dashboard/index.html.twig', [
+            'aiProblem' => $ollama->problem(),
             'stats' => $stats(),
             'modelQuality' => $stats->modelQuality(),
             'recentIssues' => $entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null], ['detectedAt' => 'DESC'], 5),
