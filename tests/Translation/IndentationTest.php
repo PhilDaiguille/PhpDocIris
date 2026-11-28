@@ -23,4 +23,15 @@ final class IndentationTest extends TestCase
         self::assertSame("  <para>\n   Hola\n  </para>", Indentation::match("  <para>\n   Hello\n  </para>", "  <para>\n   Hola\n  </para>"));
         self::assertSame("x\n\ny", Indentation::match("x\n\ny", "x\n\ny"));
     }
+
+    public function testLongTranslatedLineIsWrappedLikeTheSource(): void
+    {
+        $source = "   <simpara>\n    As of PHP 8.0.0, the file cache will not be populated with newly\n    compiled scripts if JIT is enabled.\n   </simpara>";
+        $output = "   <simpara>\n    À partir de PHP 8.0.0, le cache de fichier ne sera pas populé avec des scripts nouvellement compilés si le <link linkend=\"jit\">JIT</link> est activé.\n   </simpara>";
+
+        self::assertSame(
+            "   <simpara>\n    À partir de PHP 8.0.0, le cache de fichier ne sera pas populé avec des\n    scripts nouvellement compilés si le <link linkend=\"jit\">JIT</link> est\n    activé.\n   </simpara>",
+            Indentation::match($source, $output),
+        );
+    }
 }
