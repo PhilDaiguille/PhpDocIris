@@ -9,6 +9,7 @@ use App\Repository\Infrastructure\GitHub\GitHubTokenContext;
 use App\Shared\Infrastructure\Security\GitHubCredentials;
 use App\Synchronization\Domain\Entity\FileRevisionStatus;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Synchronization\Domain\Service\RevisionHeaderParser;
 use App\Translation\Application\Service\FileUpdater;
 use App\Translation\Application\Service\NewFileTranslator;
 use App\Translation\Application\Service\StyleGuide;
@@ -40,6 +41,7 @@ final readonly class GenerateIssueUpdateHandler
         private GitHubTokenContext $tokens,
         private GitHubCredentials $credentials,
         private StyleGuide $style,
+        private RevisionHeaderParser $headers,
     ) {
     }
 
@@ -107,8 +109,15 @@ final readonly class GenerateIssueUpdateHandler
             $proposal->start($translation);
             $this->entityManager->flush();
 
+            // The file's own header is the truth: someone may have updated it on GitHub since our last sync.
+            $enRevision = $this->headers->parse($translation)['enRevision'] ?? (string) $file->getEnRevision();
+            $head = (string) $file->getEnHeadRevision();
+            if ('' !== $enRevision && (str_starts_with($head, $enRevision) || str_starts_with($enRevision, $head))) {
+                throw new \RuntimeException("Déjà à jour sur GitHub (EN-Revision {$enRevision}) : rien à faire, synchronise pour rafraîchir le statut.");
+            }
+
             $result = $this->updater->update(
-                $this->github->rawFile($project->getSourceRepository(), (string) $file->getEnRevision(), $file->getPath()) ?? '',
+                $this->github->rawFile($project->getSourceRepository(), $enRevision, $file->getPath()) ?? '',
                 $this->github->rawFile($project->getSourceRepository(), (string) $file->getEnHeadRevision(), $file->getPath()) ?? '',
                 $translation,
                 (string) $file->getEnHeadRevision(),

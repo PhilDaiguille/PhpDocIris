@@ -346,6 +346,33 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertStringStartsWith('Closes #2001', $this->call('POST', '/repos/php/doc-es/pulls')['body']);
     }
 
+    public function testAFileAlreadyUpdatedOnGitHubIsNotUpdatedTwice(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        self::getContainer()->set('github.client', $this->fakeGitHub());
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $issue = new SynchronizationIssue($project, 1647, '[Sync EN] http-auth', 'https://github.com/php/doc-es/issues/1647');
+        // our sync saw aaaaaaa, but the file on GitHub is already at the EN head
+        $issue->addFileChange('features/http-auth.xml', FileChangeType::Modified)
+            ->recordRevisionCheck(new RevisionCheck(FileRevisionStatus::Outdated, 'ccccccc', 'aaaaaaa', 'PhilDaiguille', 1, 1));
+        $em->persist($project);
+        $em->persist($issue);
+        $em->flush();
+
+        $client->loginUser(new User('octocat'));
+
+        $crawler = $client->request('GET', '/issues/'.$issue->getId());
+        $client->submit($crawler->selectButton("Générer avec l'IA")->form());
+        $client->followRedirect();
+
+        $em->clear();
+        $proposal = $em->getRepository(FileTranslationProposal::class)->findOneBy([]);
+        self::assertSame(ProposalStatus::Failed, $proposal->getStatus());
+        self::assertStringContainsString('Déjà à jour sur GitHub', implode("\n", $proposal->getErrors()));
+    }
+
     public function testAnInvalidManualPathIsRejected(): void
     {
         $client = self::createClient();
