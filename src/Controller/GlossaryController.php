@@ -60,8 +60,8 @@ final class GlossaryController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        $added = $styleGuide->import($project);
-        $this->addFlash('success', 0 === $added ? 'Rien de nouveau dans le guide du dépôt.' : \sprintf('%d entrée(s) importée(s) depuis le dépôt.', $added));
+        $changes = $styleGuide->sync($project);
+        $this->addFlash('success', 0 === $changes ? 'Déjà à jour avec le dépôt.' : \sprintf('%d changement(s) depuis le dépôt.', $changes));
 
         return $this->redirectToRoute('app_glossary', ['id' => $project->getId()]);
     }
@@ -73,6 +73,9 @@ final class GlossaryController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
+        if (null !== $entry->getSource()) {
+            throw $this->createAccessDeniedException('Synced from the repository: change it there.');
+        }
         $entityManager->remove($entry);
         $entityManager->flush();
         $this->addFlash('success', \sprintf('« %s » retiré du glossaire.', $entry->getTerm()));

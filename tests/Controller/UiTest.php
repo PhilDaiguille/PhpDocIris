@@ -148,38 +148,43 @@ final class UiTest extends WebTestCase
         self::assertSame([], $glossary->glossaryFor($project, new \App\Translation\Domain\ValueObject\LanguageCode('es')));
     }
 
-    public function testStyleGuideIsImportedFromTheTargetRepoThenEditedOnTheSite(): void
+    public function testGlossaryFollowsTheTargetRepoGuideButSiteEntriesWin(): void
     {
         $project = $this->createIssue()->getProject();
+        $guide = "| `callback` | retrollamada |\n* ❌ `preveer` &rarr; la forma correcta es \"prever\"\n";
         $this->client->disableReboot(); // keep the fake GitHub across requests
-        self::getContainer()->set('github.client', new MockHttpClient(static fn (string $method, string $url): MockResponse => str_ends_with($url, '/diccionario.md')
-            ? new MockResponse("| `callback` | retrollamada |\n* ❌ `preveer` &rarr; la forma correcta es \"prever\"\n")
-            : new MockResponse('', ['http_code' => 404])));
+        self::getContainer()->set('github.client', new MockHttpClient(static function (string $method, string $url) use (&$guide): MockResponse {
+            return str_ends_with($url, '/diccionario.md') ? new MockResponse($guide) : new MockResponse('', ['http_code' => 404]);
+        }));
         $this->client->loginUser(new User('octocat'));
         $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
 
-        $this->client->submitForm('Importer depuis le dépôt');
+        $this->client->submitForm('Synchroniser avec le dépôt');
         self::assertResponseRedirects();
         $this->client->followRedirect();
-        self::assertSelectorTextContains('body', '2 entrée(s) importée(s)');
+        self::assertSelectorTextContains('body', '2 changement(s) depuis le dépôt');
+        self::assertSelectorNotExists('button[aria-label="Retirer callback"]'); // synced: changed in the repo, not here
 
-        $this->client->submitForm('Ajouter', [
-            'glossary_entry[kind]' => 'forbidden',
-            'glossary_entry[term]' => 'librería',
-            'glossary_entry[translation]' => 'biblioteca',
-        ]);
+        foreach ([['forbidden', 'librería', 'biblioteca'], ['term', 'path', 'camino']] as [$kind, $term, $translation]) {
+            $this->client->submitForm('Ajouter', ['glossary_entry[kind]' => $kind, 'glossary_entry[term]' => $term, 'glossary_entry[translation]' => $translation]);
+            $this->client->followRedirect();
+        }
+
+        // The repo changes: one term reworded, one error dropped, one term clashing with a site entry.
+        $guide = "| `callback` | devolución de llamada |\n| `path` | ruta de acceso |\n";
+        $style = self::getContainer()->get(\App\Translation\Application\Service\StyleGuide::class);
+        self::assertSame(2, $style->sync($project));
+
         $glossary = self::getContainer()->get(\App\Translation\Domain\Repository\GlossaryRepositoryInterface::class);
         $es = new \App\Translation\Domain\ValueObject\LanguageCode('es');
-        self::assertSame(['callback' => 'retrollamada'], $glossary->glossaryFor($project, $es));
-        self::assertSame(['librería' => 'biblioteca', 'preveer' => 'prever'], $glossary->forbiddenFor($project, $es));
-
-        $style = self::getContainer()->get(\App\Translation\Application\Service\StyleGuide::class);
-        self::assertSame(['Ligne 1 : « preveer » → « prever » (trouvé : « Preveer »)'], $style->errors($project, 'a.xml', '<para>Preveer</para>'));
+        self::assertSame(['callback' => 'devolución de llamada', 'path' => 'camino'], $glossary->glossaryFor($project, $es));
+        self::assertSame(['librería' => 'biblioteca'], $glossary->forbiddenFor($project, $es));
+        self::assertSame(['Ligne 1 : « librería » → « biblioteca » (trouvé : « Librería »)'], $style->errors($project, 'a.xml', '<para>Librería</para>'));
 
         $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
-        $this->client->submitForm('Importer depuis le dépôt');
+        $this->client->submitForm('Synchroniser avec le dépôt');
         $this->client->followRedirect();
-        self::assertSelectorTextContains('body', 'Rien de nouveau');
+        self::assertSelectorTextContains('body', 'Déjà à jour');
     }
 
     public function testIssuesClosedOnGitHubAreHiddenFromTheList(): void

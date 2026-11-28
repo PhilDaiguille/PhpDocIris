@@ -13,7 +13,7 @@ use App\Translation\Domain\Service\StyleChecker;
 use App\Translation\Domain\ValueObject\LanguageCode;
 use Doctrine\ORM\EntityManagerInterface;
 
-/** The project's style rules (glossary, edited on the site) and their import from the target repo's guide. */
+/** The project's style rules (glossary) and their sync with the target repo's guide files. */
 final readonly class StyleGuide
 {
     /** Known guide files: php/doc-fr (checked by its CI), php/doc-es. */
@@ -35,27 +35,52 @@ final readonly class StyleGuide
             : [];
     }
 
-    /** Adds the guide's entries the project doesn't have yet (site edits are never overwritten); returns how many. */
-    public function import(Project $project): int
+    /**
+     * Mirrors the guide files into the glossary: repo entries are added, updated and removed with the repo;
+     * entries added on the site win and are never touched. Returns the number of changes.
+     */
+    public function sync(Project $project): int
     {
-        $language = new LanguageCode($project->getTargetLanguage());
-        $guide = implode("\n", array_map(
-            fn (string $file): string => $this->github->rawFile($project->getTargetRepository(), $project->getDefaultBranch(), $file) ?? '',
-            self::FILES,
-        ));
-        $parsed = $this->checker->parse($guide);
-
-        $added = 0;
-        foreach ([GlossaryKind::Term->value => $parsed['terms'], GlossaryKind::Forbidden->value => $parsed['forbidden']] as $kind => $entries) {
-            $kind = GlossaryKind::from($kind);
-            $existing = GlossaryKind::Term === $kind ? $this->glossary->glossaryFor($project, $language) : $this->glossary->forbiddenFor($project, $language);
-            foreach (array_diff_key($entries, $existing) as $term => $translation) {
-                $this->entityManager->persist(new GlossaryEntry($project, $language->value, mb_substr((string) $term, 0, 200), mb_substr($translation, 0, 200), $kind));
-                ++$added;
+        $language = $project->getTargetLanguage();
+        $wanted = []; // "kind|term" => [kind, term, translation, file]
+        foreach (self::FILES as $file) {
+            $guide = $this->github->rawFile($project->getTargetRepository(), $project->getDefaultBranch(), $file);
+            if (null === $guide) {
+                continue;
             }
+            $parsed = $this->checker->parse($guide);
+            foreach ([[GlossaryKind::Term, $parsed['terms']], [GlossaryKind::Forbidden, $parsed['forbidden']]] as [$kind, $entries]) {
+                foreach ($entries as $term => $translation) {
+                    $term = mb_substr((string) $term, 0, 200);
+                    $wanted[$kind->value.'|'.$term] ??= [$kind, $term, mb_substr($translation, 0, 200), $file];
+                }
+            }
+        }
+
+        $changes = 0;
+        foreach ($this->entityManager->getRepository(GlossaryEntry::class)->findBy(['project' => $project, 'targetLanguage' => $language]) as $entry) {
+            $key = $entry->getKind()->value.'|'.$entry->getTerm();
+            $guide = $wanted[$key] ?? null;
+            unset($wanted[$key]);
+            if (null === $guide) {
+                if (null !== $entry->getSource()) { // gone from the repo
+                    $this->entityManager->remove($entry);
+                    ++$changes;
+                }
+            } elseif (null !== $entry->getSource() || $entry->getTranslation() === $guide[2]) {
+                // repo entry, or a site entry identical to the repo (first manual import): follow the repo
+                if ($entry->getSource() !== $guide[3] || $entry->getTranslation() !== $guide[2]) {
+                    $entry->syncFrom($guide[3], $guide[2]);
+                    ++$changes;
+                }
+            }
+        }
+        foreach ($wanted as [$kind, $term, $translation, $file]) {
+            $this->entityManager->persist(new GlossaryEntry($project, $language, $term, $translation, $kind, $file));
+            ++$changes;
         }
         $this->entityManager->flush();
 
-        return $added;
+        return $changes;
     }
 }

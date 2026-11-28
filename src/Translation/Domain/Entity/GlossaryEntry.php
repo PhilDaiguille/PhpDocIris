@@ -30,7 +30,15 @@ class GlossaryEntry
         private string $translation,
         #[ORM\Column(length: 20, enumType: GlossaryKind::class, options: ['default' => 'term'])]
         private GlossaryKind $kind = GlossaryKind::Term,
+        // Guide file of the target repo it is synced from (TRADUCTIONS.txt…); null = added on the site, never touched by the sync.
+        #[ORM\Column(length: 50, nullable: true)]
+        private ?string $source = null,
     ) {
+    }
+
+    public function syncFrom(string $source, string $translation): void
+    {
+        [$this->source, $this->translation] = [$source, $translation];
     }
 
     public function getId(): ?int
@@ -61,5 +69,10 @@ class GlossaryEntry
     public function getKind(): GlossaryKind
     {
         return $this->kind;
+    }
+
+    public function getSource(): ?string
+    {
+        return $this->source;
     }
 }

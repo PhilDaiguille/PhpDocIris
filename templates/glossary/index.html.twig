@@ -10,8 +10,9 @@
 
     <form method="post" action="{{ path('app_glossary_import', {id: project.id}) }}" class="mb-4 flex flex-wrap items-center gap-2 px-2">
         <input type="hidden" name="_token" value="{{ csrf_token('glossary-import') }}">
-        <button class="btn btn-secondary">Importer depuis le dépôt</button>
-        <span class="text-sm">Lit {{ guide_files|map(f => '<code>' ~ f|e ~ '</code>')|join(', ')|raw }} sur {{ project.targetRepository }} ; n'ajoute que ce qui manque.</span>
+        <button class="btn btn-secondary">Synchroniser avec le dépôt</button>
+        <span class="text-sm">Lit {{ guide_files|map(f => '<code>' ~ f|e ~ '</code>')|join(', ')|raw }} sur {{ project.targetRepository }}, aussi chaque heure.
+            Les entrées du dépôt suivent le dépôt ; celles ajoutées ici ne sont jamais modifiées.</span>
     </form>
 
     {% for kind, label in {term: ['Termes', 'Terme source', 'Traduction imposée'], forbidden: ['Formulations interdites', 'Formulation interdite', 'Remplacement']} %}
@@ -26,10 +27,14 @@
                             <td>{{ entry.term }}</td>
                             <td>{{ entry.translation }}</td>
                             <td class="text-right">
-                                <form method="post" action="{{ path('app_glossary_delete', {id: project.id, entry: entry.id}) }}">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('glossary-delete') }}">
-                                    <button class="btn btn-secondary" aria-label="Retirer {{ entry.term }}">Retirer</button>
-                                </form>
+                                {% if entry.source %}
+                                    <span class="text-sm" title="Synchronisé : à modifier dans le dépôt">{{ entry.source }}</span>
+                                {% else %}
+                                    <form method="post" action="{{ path('app_glossary_delete', {id: project.id, entry: entry.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('glossary-delete') }}">
+                                        <button class="btn btn-secondary" aria-label="Retirer {{ entry.term }}">Retirer</button>
+                                    </form>
+                                {% endif %}
                             </td>
                         </tr>
                     {% else %}

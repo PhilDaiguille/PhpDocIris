@@ -27,7 +27,7 @@ final class SyncAllProjectsHandlerTest extends KernelTestCase
 
         $bus = $this->spyBus();
 
-        self::assertSame(1, new SyncAllProjectsHandler($em, $bus, new GitHubTokenContext('service-token'), new NullLogger())(new SyncAllProjects()));
+        self::assertSame(1, new SyncAllProjectsHandler($em, $bus, new GitHubTokenContext('service-token'), new NullLogger(), self::getContainer()->get(\App\Translation\Application\Service\StyleGuide::class))(new SyncAllProjects()));
         self::assertEquals([new ImportIssues((int) $project->getId())], $bus->sent);
     }
 
@@ -39,7 +39,7 @@ final class SyncAllProjectsHandlerTest extends KernelTestCase
 
         $bus = $this->spyBus();
 
-        self::assertSame(0, new SyncAllProjectsHandler($em, $bus, new GitHubTokenContext(), new NullLogger())(new SyncAllProjects()));
+        self::assertSame(0, new SyncAllProjectsHandler($em, $bus, new GitHubTokenContext(), new NullLogger(), self::getContainer()->get(\App\Translation\Application\Service\StyleGuide::class))(new SyncAllProjects()));
         self::assertSame([], $bus->sent);
     }
 
