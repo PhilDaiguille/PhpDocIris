@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Repository\Domain\Entity\Project;
+use App\Shared\Infrastructure\Security\User;
+use App\Synchronization\Domain\Entity\FileChangeType;
+use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Translation\Domain\Entity\Translation;
+use App\Translation\Domain\Entity\TranslationStatus;
+use App\Translation\Domain\ValueObject\LanguageCode;
+use App\Translation\Domain\ValueObject\TranslationRequest;
+use App\Translation\Domain\ValueObject\TranslationResult;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
+
+final class UiTest extends WebTestCase
+{
+    use InteractsWithLiveComponents;
+
+    private KernelBrowser $client;
+
+    private EntityManagerInterface $em;
+
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->em = self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    public function testAnonymousUsersAreSentToGitHubLogin(): void
+    {
+        $this->client->request('GET', '/');
+
+        self::assertResponseRedirects('/connect/github');
+    }
+
+    public function testLoginAsksGitHubForThePublishScope(): void
+    {
+        $this->client->request('GET', '/connect/github');
+
+        $location = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertStringStartsWith('https://github.com/login/oauth/authorize', $location);
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $query);
+        self::assertSame('read:user,user:email,public_repo', $query['scope']);
+    }
+
+    public function testDashboardShowsCountersAndRecentIssues(): void
+    {
+        $this->createIssue();
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Dashboard');
+        self::assertAnySelectorTextContains('td', '#1657');
+        // No real network in tests: revcheck is unreachable, the page still renders and says so.
+        self::assertSelectorTextContains('h2', 'Où en est php/doc-es');
+        self::assertAnySelectorTextContains('p', 'résumé indisponible');
+        self::assertSelectorExists('img[src="https://doc.php.net/img-status-all.php"][alt]');
+    }
+
+    public function testIssuePageListsFilesAndAppliesReviewTransitions(): void
+    {
+        $issue = $this->createIssue();
+        foreach (['analyze', 'translate', 'request_review'] as $t) {
+            self::getContainer()->get('state_machine.synchronization_issue')->apply($issue, $t);
+        }
+        $this->em->flush();
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
+        self::assertAnySelectorTextContains('td', 'reference/strings/functions/strlen.xml');
+
+        $this->client->submit($crawler->selectButton('Valider la proposition')->form());
+        self::assertResponseRedirects('/issues/'.$issue->getId());
+        $this->em->clear();
+        self::assertSame('approved', $this->em->find(SynchronizationIssue::class, $issue->getId())->getStatus());
+    }
+
+    public function testReviewerCanApproveAProposedTranslation(): void
+    {
+        $issue = $this->createIssue();
+        $translation = Translation::propose(
+            $issue->getProject(),
+            'reference/strings/functions/strlen.xml',
+            new TranslationRequest('Hello', new LanguageCode('en'), new LanguageCode('es')),
+            new TranslationResult('Hola', 'fake', 'fake'),
+        );
+        $this->em->persist($translation);
+        $this->em->flush();
+
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/review');
+        self::assertAnySelectorTextContains('code', 'Hola');
+
+        $component = $this->createLiveComponent('TranslationReview', ['translation' => $translation], $this->client)
+            ->actingAs(new User('octocat'));
+        $component->call('approve');
+
+        $this->em->clear();
+        self::assertSame(TranslationStatus::Approved, $this->em->find(Translation::class, $translation->getId())->getStatus());
+    }
+
+    public function testAProjectCanBeAddedFromAGitHubIssuesLink(): void
+    {
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/projects');
+
+        $this->client->submitForm('Ajouter', [
+            'new_project[targetRepository]' => 'https://github.com/php/doc-fr/issues',
+            'new_project[targetLanguage]' => 'fr',
+        ]);
+
+        self::assertResponseRedirects('/projects');
+        $project = $this->em->getRepository(Project::class)->findOneBy(['targetRepository' => 'php/doc-fr']);
+        self::assertNotNull($project);
+        self::assertSame('php/doc-en', $project->getSourceRepository());
+        self::assertSame('sync-en', $project->getIssueLabel());
+
+        $this->client->followRedirect();
+        self::assertSelectorExists('button:contains("Importer les issues")');
+    }
+
+    public function testAnInvalidRepositoryLinkIsRejected(): void
+    {
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/projects');
+
+        $this->client->submitForm('Ajouter', ['new_project[targetRepository]' => 'https://gitlab.com/x', 'new_project[targetLanguage]' => 'fr']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('body', 'is not a GitHub repository');
+    }
+
+    public function testSyncButtonReimportsIssuesAndRefreshesLinkedPullRequests(): void
+    {
+        $issue = $this->createIssue();
+        $this->client->disableReboot(); // keep the fake GitHub across the GET and the POST
+        // async transport is sync:// in tests: the click runs the import right away against this fake GitHub.
+        self::getContainer()->set('github.client', new MockHttpClient(static fn (string $method, string $url): JsonMockResponse|\Symfony\Component\HttpClient\Response\MockResponse => match (true) {
+            str_ends_with($url, '/pulls/1700') => new JsonMockResponse(['state' => 'open', 'merged_at' => null]),
+            str_contains($url, '/pulls') => new JsonMockResponse([]),
+            str_contains($url, '/commits') => new JsonMockResponse([['sha' => 'bbbbbbbbbb']]),
+            str_contains($url, 'raw.githubusercontent.com') => new MockResponse('', ['http_code' => 404]),
+            str_contains($url, '/timeline') => new JsonMockResponse([['event' => 'cross-referenced', 'source' => ['issue' => [
+                'number' => 1700, 'html_url' => 'https://github.com/php/doc-es/pull/1700', 'state' => 'open',
+                'pull_request' => ['merged_at' => null], 'repository' => ['full_name' => 'php/doc-es'],
+            ]]]]),
+            default => new JsonMockResponse([['number' => 1657, 'title' => 'Renamed on GitHub', 'html_url' => 'https://github.com/php/doc-es/issues/1657', 'body' => '']]),
+        }, 'https://api.github.com'));
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/issues');
+
+        $this->client->submitForm('Synchroniser avec GitHub');
+
+        self::assertResponseRedirects('/issues');
+        $this->em->clear();
+        $synced = $this->em->find(SynchronizationIssue::class, $issue->getId());
+        self::assertSame('Renamed on GitHub', $synced->getTitle());
+        self::assertTrue($synced->hasActivePullRequest());
+
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('[role=status]', 'Synchronisation lancée pour 1 projet(s)');
+        self::assertAnySelectorTextContains('td', '#1700 open');
+
+        $this->client->request('GET', '/issues/'.$issue->getId());
+        self::assertAnySelectorTextContains('td', 'Non traduit');
+    }
+
+    public function testDiffPageShowsEnChangesSinceTheTranslatedRevision(): void
+    {
+        $issue = $this->createIssue();
+        $file = $issue->getFileChanges()->first();
+        $file->recordRevisionCheck(new \App\Synchronization\Domain\ValueObject\RevisionCheck(\App\Synchronization\Domain\Entity\FileRevisionStatus::Outdated, 'aaaaaaa', 'bbbbbbbbbb', 'PhilDaiguille', 1, 1));
+
+        $this->em->flush();
+        $this->client->disableReboot();
+        self::getContainer()->set('github.client', new MockHttpClient(static fn (string $method, string $url): MockResponse => new MockResponse(
+            str_contains($url, '/aaaaaaa/') ? "<varname>AUTH_TYPE</varname> set to the user name\n" : "<varname>AUTH_TYPE</varname> set to the username\n",
+        )));
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
+        self::assertAnySelectorTextContains('td', '+1 -1');
+        $this->client->click($crawler->selectLink('[diff]')->link());
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'reference/strings/functions/strlen.xml');
+        self::assertAnySelectorTextContains('td', '@@ -1,1 +1,1 @@');
+        self::assertAnySelectorTextContains('td', '<varname>AUTH_TYPE</varname> set to the username');
+    }
+
+    public function testIssuesAreSplitIntoNewFilesAndUpdatesWithAFilter(): void
+    {
+        $update = $this->createIssue(); // strlen.xml, Modified
+        $new = new SynchronizationIssue($update->getProject(), 1673, 'New redirects', 'https://github.com/php/doc-es/issues/1673');
+        $new->addFileChange('redirects.xml', FileChangeType::Added);
+
+        $this->em->persist($new);
+        $this->em->flush();
+
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/issues');
+        self::assertAnySelectorTextContains('h2', 'Nouveaux fichiers à traduire (1)');
+        self::assertAnySelectorTextContains('h2', 'Traductions à mettre à jour (1)');
+        self::assertAnySelectorTextContains('td', 'Nouveau fichier');
+
+        $this->client->request('GET', '/issues?kind=new_file');
+        self::assertSelectorCount(1, 'main h2');
+        self::assertAnySelectorTextContains('td', '#1673');
+        self::assertAnySelectorTextNotContains('td', '#1657');
+        self::assertSelectorTextContains('nav[aria-label="Filtrer par type"] a[aria-current=page]', 'Nouveau fichier (1)');
+
+        $this->client->request('GET', '/');
+        self::assertAnySelectorTextContains('a[href="/issues?kind=new_file"]', 'Nouveaux fichiers');
+    }
+
+    public function testExternalLinksOpenInANewTab(): void
+    {
+        $issue = $this->createIssue();
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
+
+        $external = $crawler->filter('a[href^="https://"]');
+        self::assertGreaterThan(0, $external->count());
+        foreach ($external as $link) {
+            self::assertInstanceOf(\DOMElement::class, $link);
+            self::assertSame('_blank', $link->getAttribute('target'), $link->getAttribute('href'));
+            self::assertStringContainsString('noopener', $link->getAttribute('rel'));
+        }
+    }
+
+    public function testSyncWithoutProjectSaysSo(): void
+    {
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/issues');
+
+        $this->client->submitForm('Synchroniser avec GitHub');
+        $this->client->followRedirect();
+
+        self::assertSelectorTextContains('[role=status]', 'Aucun projet à synchroniser');
+    }
+
+    private function createIssue(): SynchronizationIssue
+    {
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $issue = new SynchronizationIssue($project, 1657, 'Sync strlen', 'https://github.com/php/doc-es/issues/1657');
+        $issue->addFileChange('reference/strings/functions/strlen.xml', FileChangeType::Modified);
+
+        $this->em->persist($project);
+        $this->em->persist($issue);
+        $this->em->flush();
+
+        return $issue;
+    }
+}

@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Translation;
+
+use App\Synchronization\Domain\Service\RevisionHeaderParser;
+use App\Synchronization\Domain\Service\UpdateRegionFinder;
+use App\Translation\Application\Service\FileUpdater;
+use App\Translation\Domain\Service\MarkupValidator;
+use App\Translation\Domain\Service\TranslationEngineInterface;
+use App\Translation\Domain\ValueObject\LanguageCode;
+use App\Translation\Domain\ValueObject\TranslationRequest;
+use App\Translation\Domain\ValueObject\TranslationResult;
+use PHPUnit\Framework\TestCase;
+
+final class FileUpdaterTest extends TestCase
+{
+    private const string EN_OLD = <<<'XML'
+        <?xml version="1.0" encoding="utf-8"?>
+        <sect1 xml:id="x">
+         <simpara>
+          <varname>AUTH_TYPE</varname> set to the user name.
+         </simpara>
+         <programlisting role="php">
+        <![CDATA[
+        echo $user;
+        ]]>
+         </programlisting>
+        </sect1>
+        XML;
+
+    private const string ES = <<<'XML'
+        <?xml version="1.0" encoding="utf-8"?>
+        <!-- EN-Revision: aaaaaaa Maintainer: PhilDaiguille Status: ready -->
+        <sect1 xml:id="x">
+         <simpara>
+          <varname>AUTH_TYPE</varname> contiene el nombre de usuario.
+         </simpara>
+         <programlisting role="php">
+        <![CDATA[
+        echo $user;
+        ]]>
+         </programlisting>
+        </sect1>
+        XML;
+
+    /** @var list<TranslationRequest> */
+    private array $requests = [];
+
+    private function updater(callable $answer): FileUpdater
+    {
+        $engine = new class($answer(...), $this->requests) implements TranslationEngineInterface {
+            /** @param list<TranslationRequest> $requests */
+            public function __construct(private readonly \Closure $answer, private array &$requests)
+            {
+            }
+
+            public function translate(TranslationRequest $request): TranslationResult
+            {
+                $this->requests[] = $request;
+
+                return new TranslationResult(($this->answer)($request, \count($this->requests)), 'fake', 'm');
+            }
+        };
+
+        return new FileUpdater(new UpdateRegionFinder(), $engine, new MarkupValidator(), new RevisionHeaderParser());
+    }
+
+    private function enNew(): string
+    {
+        return str_replace(['the user name.', 'echo $user;'], ['the username.', 'echo $username;'], self::EN_OLD);
+    }
+
+    public function testTranslatedBlockGoesThroughTheEngineCodeIsCopiedAndRevisionBumped(): void
+    {
+        $progress = [];
+        $result = $this->updater(static fn (): string => '  <varname>AUTH_TYPE</varname> contiene el nombre de usuario.')
+            ->update(self::EN_OLD, $this->enNew(), self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'),
+                progress: static function (int $done, int $total) use (&$progress): void { $progress[] = "{$done}/{$total}"; });
+
+        self::assertSame([], $result->errors);
+        self::assertSame([2, 2], [$result->regions, $result->appliedRegions]);
+        self::assertCount(1, $this->requests, 'The CDATA code block is identical in EN and ES: no model call.');
+        self::assertSame('  <varname>AUTH_TYPE</varname> contiene el nombre de usuario.', $this->requests[0]->previousTranslation);
+        self::assertStringContainsString('the user name.', (string) $this->requests[0]->previousSource);
+        self::assertStringContainsString('echo $username;', $result->content);
+        self::assertStringContainsString('EN-Revision: bbbbbbb Maintainer: PhilDaiguille', $result->content);
+        self::assertSame(['0/2', '1/2', '2/2'], $progress);
+    }
+
+    public function testAnInvalidAnswerIsRetriedThenTheOldTranslationIsKeptAndRevisionNotBumped(): void
+    {
+        $result = $this->updater(static fn (): string => '  <varname>TIPO</varname> el nombre.')
+            ->update(self::EN_OLD, $this->enNew(), self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertCount(2, $this->requests, 'One retry');
+        self::assertSame(1, $result->appliedRegions);
+        self::assertStringContainsString('contiene el nombre de usuario.', $result->content);
+        self::assertStringContainsString('EN-Revision: aaaaaaa', $result->content, 'Partial update must stay outdated');
+        self::assertStringContainsString('Bloc 1', $result->errors[0]);
+    }
+
+    public function testAReflowedButIdenticalAnswerKeepsTheTranslationByteForByte(): void
+    {
+        $es = str_replace('contiene el nombre de usuario.', "contiene el\n  nombre de usuario.", self::ES);
+        $result = $this->updater(static fn (): string => '<varname>AUTH_TYPE</varname> contiene el nombre de usuario.')
+            ->update(self::EN_OLD, $this->enNew(), $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString("contiene el\n  nombre de usuario.", $result->content);
+        self::assertStringContainsString('EN-Revision: bbbbbbb', $result->content);
+    }
+
+    public function testASecondAttemptCanFixIt(): void
+    {
+        $result = $this->updater(static fn (TranslationRequest $r, int $n): string => 1 === $n ? 'roto' : '  <varname>AUTH_TYPE</varname> ok.')
+            ->update(self::EN_OLD, $this->enNew(), self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString('<varname>AUTH_TYPE</varname> ok.', $result->content);
+    }
+}

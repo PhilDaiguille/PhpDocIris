@@ -1,0 +1,9 @@
+{% props source, target, sourceLabel = 'SOURCE', targetLabel = 'TARGET' %}
+<div class="grid gap-4 md:grid-cols-2">
+    {% for side in [{label: sourceLabel, text: source}, {label: targetLabel, text: target}] %}
+        <figure class="panel">
+            <figcaption class="px-3 py-1 text-xs font-bold tracking-wide">{{ side.label }}</figcaption>
+            <pre class="overflow-x-auto rounded-b-php bg-white p-3 text-sm"><code>{{ side.text }}</code></pre>
+        </figure>
+    {% endfor %}
+</div>

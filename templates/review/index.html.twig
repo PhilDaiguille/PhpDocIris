@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Revue{% endblock %}
+
+{% block body %}
+    <h1>Traductions à valider</h1>
+    <div class="space-y-6">
+        {% for translation in translations %}
+            <twig:TranslationReview :translation="translation" />
+        {% else %}
+            <p class="text-sm">Rien à réviser.</p>
+        {% endfor %}
+    </div>
+{% endblock %}

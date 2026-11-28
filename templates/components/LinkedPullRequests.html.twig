@@ -1,0 +1,7 @@
+{% props pullRequests %}
+{% set colors = {open: 'bg-green-100 text-green-900', merged: 'bg-php-magenta text-white', closed: 'bg-gray-200 text-gray-700'} %}
+{% for pr in pullRequests %}
+    <a href="{{ pr.url }}" target="_blank" rel="noopener noreferrer" class="btn badge mr-1 border-0 {{ colors[pr.state] ?? 'bg-php-light' }}"{% if (pr.reason ?? '') == 'same_file' %} title="Touche les mêmes fichiers"{% endif %}>#{{ pr.number }} {{ pr.state }}{% if (pr.reason ?? '') == 'same_file' %} · même fichier{% endif %}</a>
+{% else %}
+    <span class="text-xs text-gray-600">aucune</span>
+{% endfor %}

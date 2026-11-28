@@ -1,0 +1,14 @@
+{% if issues is empty %}
+    <p class="px-2 text-sm">Aucune issue détectée pour l'instant.</p>
+{% else %}
+    <div class="overflow-x-auto">
+        <table>
+            <thead>
+                <tr><th scope="col">#</th><th scope="col">Titre</th><th scope="col">Type</th><th scope="col">Langues</th><th scope="col">Statut</th><th scope="col">PR existante</th></tr>
+            </thead>
+            <tbody>
+                {% for issue in issues %}<twig:IssueRow :issue="issue" />{% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

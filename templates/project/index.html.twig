@@ -1,0 +1,74 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Projets{% endblock %}
+
+{% block body %}
+    <h1>Projets</h1>
+
+    <div class="overflow-x-auto">
+        <table>
+            <thead><tr><th scope="col">Dépôt traduit</th><th scope="col">Source</th><th scope="col">Langues</th><th scope="col">Label</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                {% for project in projects %}
+                    <tr>
+                        <td class="font-mono text-sm"><a href="https://github.com/{{ project.targetRepository }}/issues" target="_blank" rel="noopener noreferrer">{{ project.targetRepository }}</a></td>
+                        <td class="font-mono text-sm">{{ project.sourceRepository }}</td>
+                        <td class="text-sm">{{ project.sourceLanguage }} → {{ project.targetLanguage }}</td>
+                        <td>{% if project.issueLabel %}<span class="badge bg-php-light">{{ project.issueLabel }}</span>{% else %}<span class="text-xs">toutes</span>{% endif %}</td>
+                        <td class="text-right">
+                            <form method="post" action="{{ path('app_project_import', {id: project.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('project-import') }}">
+                                <button class="btn btn-primary">{{ ux_icon('lucide:download', {class: 'size-4', 'aria-hidden': 'true'}) }} Importer les issues</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="text-sm">Aucun projet. Ajoute-en un ci-dessous.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% for project in projects %}
+        <h2>Fichiers obsolètes selon revcheck — {{ project.targetRepository }}</h2>
+        <p class="mb-3 px-2 text-sm">Pas d'issue pour un fichier ? Traite-le directement : vérification de révision, PR existantes, puis génération et revue comme pour une issue (PR sans « Closes »).</p>
+        {% set files = outdated[project.id] ?? [] %}
+        <div class="mb-6 flex flex-wrap gap-2 px-2">
+            {% for path in files %}
+                <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
+                    <input type="hidden" name="path" value="{{ path }}">
+                    <button class="btn btn-secondary font-mono text-xs" title="Traiter {{ path }}">{{ path }}</button>
+                </form>
+            {% else %}
+                <span class="text-sm">{{ project.sourceRepository == 'php/doc-en' ? 'Aucun fichier obsolète (ou revcheck injoignable).' : 'revcheck ne couvre que php/doc-*.' }}</span>
+            {% endfor %}
+        </div>
+        <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}" class="mb-8 flex flex-wrap items-end gap-2 px-2">
+            <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
+            <label class="text-sm font-semibold">Autre fichier
+                <input type="text" name="path" required placeholder="features/http-auth.xml" pattern="[\w./-]+\.(xml|ent)" class="field font-mono">
+            </label>
+            <button class="btn btn-primary">Traiter ce fichier</button>
+        </form>
+    {% endfor %}
+
+    <section class="panel max-w-xl">
+        <h2 class="mb-0 border-0 bg-transparent">Ajouter un projet</h2>
+        <div class="panel-body">
+            {{ form_start(form, {attr: {class: 'space-y-4'}}) }}
+                {% for child in form %}
+                    {% if child.vars.name != '_token' %}
+                        <div>
+                            {{ form_label(child, null, {label_attr: {class: 'block text-sm font-semibold'}}) }}
+                            {{ form_widget(child, {attr: {class: 'field'}}) }}
+                            {{ form_help(child, {help_attr: {class: 'mt-1 text-xs text-gray-600'}}) }}
+                            <div class="mt-1 text-sm text-[#660000]">{{ form_errors(child) }}</div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+                <button class="btn btn-primary">Ajouter</button>
+            {{ form_end(form) }}
+        </div>
+    </section>
+{% endblock %}

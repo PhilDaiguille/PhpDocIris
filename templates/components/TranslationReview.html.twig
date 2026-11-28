@@ -1,0 +1,23 @@
+<article {{ attributes.defaults({class: 'panel'}) }}>
+    <h3 class="mb-0 flex flex-wrap items-center gap-3 text-sm">
+        <span class="font-mono">{{ translation.filePath }}</span>
+        <span class="font-normal">{{ translation.sourceLanguage }} → {{ translation.targetLanguage }} · {{ translation.engine }}/{{ translation.model }}</span>
+        <span class="badge ml-auto bg-white">{{ translation.status.value }}</span>
+    </h3>
+
+    <div class="panel-body">
+        <twig:SideBySideDiff
+            :source="translation.sourceText"
+            :target="translation.targetText"
+            :sourceLabel="'SOURCE (' ~ translation.sourceLanguage|upper ~ ')'"
+            :targetLabel="'TARGET (' ~ translation.targetLanguage|upper ~ ')'"
+        />
+
+        {% if translation.status.value == 'proposed' %}
+            <div class="mt-4 flex gap-2">
+                <button type="button" data-action="live#action" data-live-action-param="approve" class="btn btn-success">Accepter</button>
+                <button type="button" data-action="live#action" data-live-action-param="reject" class="btn btn-danger">Refuser</button>
+            </div>
+        {% endif %}
+    </div>
+</article>

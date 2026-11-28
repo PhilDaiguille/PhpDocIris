@@ -1,0 +1,37 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Issues{% endblock %}
+
+{% block body %}
+    <h1>Issues de synchronisation</h1>
+    <div class="mb-6 flex flex-wrap items-center gap-2 px-2">
+        <nav class="flex flex-wrap gap-1" aria-label="Filtrer par type">
+            {% set total = sections|reduce((sum, list) => sum + list|length, 0) %}
+            <a href="{{ path('app_issue_index') }}" class="btn {{ current is null ? 'btn-primary' : 'btn-secondary' }}" {% if current is null %}aria-current="page"{% endif %}>Toutes ({{ total }})</a>
+            {% for project in projects %}
+        {% if project.lastSyncError %}
+            <p role="status" class="notice-warning text-left font-normal"><strong>{{ project.targetRepository }}</strong> — dernière synchronisation en échec ({{ project.lastSyncAt|date('d/m H:i') }}) : {{ project.lastSyncError }}</p>
+        {% elseif project.lastSyncAt %}
+            <p class="mb-2 px-2 text-xs text-gray-700">{{ project.targetRepository }} synchronisé le {{ project.lastSyncAt|date('d/m/Y à H:i') }}.</p>
+        {% endif %}
+    {% endfor %}
+
+    {% for kind in kinds|filter(k => sections[k.value] is defined) %}
+                <a href="{{ path('app_issue_index', {kind: kind.value}) }}" class="btn {{ current == kind ? 'btn-primary' : 'btn-secondary' }}" {% if current == kind %}aria-current="page"{% endif %}>{{ kind.label }} ({{ sections[kind.value]|length }})</a>
+            {% endfor %}
+        </nav>
+        <form class="ml-auto" method="post" action="{{ path('app_issue_sync') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('issue-sync') }}">
+            <button class="btn btn-primary">
+                {{ ux_icon('lucide:refresh-cw', {class: 'size-4', 'aria-hidden': 'true'}) }} Synchroniser avec GitHub
+            </button>
+        </form>
+    </div>
+
+    {% for kind in kinds|filter(k => (current is null or current == k) and sections[k.value] is defined) %}
+        <h2>{{ kind.sectionTitle }} <span class="font-normal">({{ sections[kind.value]|length }})</span></h2>
+        {{ include('issue/_table.html.twig', {issues: sections[kind.value]}) }}
+    {% else %}
+        <p class="px-2 text-sm">Aucune issue détectée pour l'instant. <a href="{{ path('app_project_index') }}">Gérer les projets</a></p>
+    {% endfor %}
+{% endblock %}

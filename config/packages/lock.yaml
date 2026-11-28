@@ -1,0 +1,7 @@
+framework:
+    # Shared by php and worker containers (each has its own var/, so flock would not protect anything).
+    lock: '%env(DATABASE_URL)%'
+
+when@test:
+    framework:
+        lock: 'in-memory'

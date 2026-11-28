@@ -1,0 +1,6 @@
+<?php
+
+declare(strict_types=1);
+
+// dev.encrypt.public on Sat, 28 Nov 2026 12:19:33 +0000
+return "\x94\x96\xC9\xC9f\x8D\xCA\xDD4H\x17F\xDC\xD4\x97\xD4_\x1D\x5E\xE1\xCC\xF9E\x7DCW\xD9L\x05\x09L\x16";

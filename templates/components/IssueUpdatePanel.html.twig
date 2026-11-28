@@ -1,0 +1,112 @@
+{% set busy = this.busy %}
+<section {{ attributes.defaults(busy ? {'data-poll': 'delay(2000)|$render'} : {}) }} aria-live="polite">
+    <h2>Mise à jour de la traduction</h2>
+
+    {# Step 1: generate #}
+    {% set proposals = this.proposals %}
+    {% if issue.status in ['detected', 'analyzed'] and not busy %}
+        <div class="mb-6 flex flex-wrap items-center gap-3 px-2">
+            {% if issue.hasActivePullRequest %}
+                <p class="text-sm">Une PR existe déjà pour cette issue : pas de nouvelle mise à jour.</p>
+            {% elseif this.hasWorkableFiles %}
+                <form method="post" action="{{ path('app_issue_generate', {id: issue.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('issue-generate') }}">
+                    <button class="btn btn-primary">{{ ux_icon('lucide:sparkles', {class: 'size-4', 'aria-hidden': 'true'}) }} {{ proposals is empty ? 'Générer avec l\'IA' : 'Regénérer' }}</button>
+                </form>
+                <span class="text-sm text-gray-700">Modèle : <code>{{ this.model }}</code> · mise à jour : seuls les blocs modifiés en EN sont réécrits ; nouveau fichier : seuls les blocs de texte sont traduits (code et balisage copiés). Tout est vérifié (balises, entités, identifiants, langue, XML).</span>
+            {% else %}
+                <p class="text-sm">Aucun fichier à traduire ou à mettre à jour.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# Step 2: progress / proposals #}
+    {% for proposal in proposals %}
+        {% set file = proposal.file %}
+        <article class="panel mb-6">
+            <h3 class="mb-0 flex flex-wrap items-center gap-3 text-sm">
+                <span class="font-mono">{{ file.path }}</span>
+                {% if proposal.model %}<span class="font-normal">{{ proposal.engine }}/{{ proposal.model }}</span>{% endif %}
+                <span class="badge ml-auto bg-white">{{ proposal.status.value }}</span>
+            </h3>
+            <div class="panel-body">
+                {% if proposal.status.value == 'pending' %}
+                    <twig:Spinner label="En attente du worker…" />
+                {% elseif proposal.status.value == 'running' %}
+                    {% set pct = proposal.regionsTotal ? (proposal.regionsDone * 100 / proposal.regionsTotal)|round : 0 %}
+                    <twig:Spinner label="L'IA travaille… bloc {{ min(proposal.regionsDone + 1, max(proposal.regionsTotal, 1)) }}/{{ max(proposal.regionsTotal, 1) }}" />
+                    <div class="mt-2 h-2 overflow-hidden rounded-php bg-php-light" role="progressbar" aria-label="Progression" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}">
+                        <div class="h-full bg-php-dark transition-all" style="width: {{ pct }}%"></div>
+                    </div>
+                {% else %}
+                    {% if proposal.status.value != 'failed' %}
+                        <p class="mb-3 text-sm">
+                            <strong>{{ proposal.regionsApplied }}/{{ proposal.regionsTotal }}</strong> bloc(s) {{ proposal.newFile ? 'traduit(s)' : 'mis à jour' }}
+                            {% if file.enRevision and file.enHeadRevision %} · <a href="{{ path('app_issue_file_diff', {id: issue.id, fileId: file.id}) }}">voir la diff EN</a>{% endif %}
+                            {% if not proposal.hasChanges %} · <strong>aucun changement nécessaire</strong>{% endif %}
+                        </p>
+                    {% endif %}
+                    {% if proposal.errors is not empty %}
+                        <div class="notice-warning text-left text-sm font-normal">
+                            <p class="font-semibold">À vérifier à la main :</p>
+                            <ul class="list-disc pl-5">{% for error in proposal.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+                        </div>
+                    {% endif %}
+                    {% if proposal.hasChanges %}
+                        <p class="mb-1 text-xs font-bold">{{ proposal.newFile ? 'ORIGINAL ' ~ issue.project.sourceLanguage|upper ~ ' → TRADUCTION PROPOSÉE (nouveau fichier)' : 'TRADUCTION ACTUELLE → PROPOSITION' }}</p>
+                        <twig:DiffTable :diff="this.diff(proposal)" label="Diff de la traduction proposée" />
+                    {% endif %}
+                {% endif %}
+            </div>
+        </article>
+    {% endfor %}
+
+    {# Step 3: human review #}
+    {% if issue.status == 'review_required' %}
+        <div class="mb-6 flex flex-wrap items-center gap-2 px-2">
+            <span class="text-sm font-semibold">Ta décision :</span>
+            {% for transition in ['approve', 'reject'] %}
+                <form method="post" action="{{ path('app_issue_transition', {id: issue.id, transition: transition}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('issue-transition') }}">
+                    <button class="btn {{ transition == 'approve' ? 'btn-success' : 'btn-danger' }}">{{ transition == 'approve' ? 'Valider la proposition' : 'Refuser' }}</button>
+                </form>
+            {% endfor %}
+        </div>
+    {% elseif issue.status == 'rejected' %}
+        <form class="mb-6 px-2" method="post" action="{{ path('app_issue_generate', {id: issue.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('issue-generate') }}">
+            <button class="btn btn-secondary">Regénérer une proposition</button>
+        </form>
+    {% endif %}
+
+    {# Step 4: pull request #}
+    {% set pr = this.pullRequest %}
+    {% if issue.status in ['approved', 'published'] or pr %}
+        <div class="panel mb-6">
+            <h3 class="mb-0 text-sm">Pull request vers {{ issue.project.targetRepository }}</h3>
+            <div class="panel-body flex flex-wrap items-center gap-3 text-sm">
+                {% if pr and pr.state == 'publishing' %}
+                    <twig:Spinner label="Création du fork, du commit et de la PR…" />
+                {% elseif pr and pr.state == 'open' %}
+                    <span>PR ouverte : <a href="{{ pr.url }}" target="_blank" rel="noopener noreferrer">#{{ pr.githubNumber }}</a> (branche <code>{{ pr.branch }}</code>)</span>
+                {% else %}
+                    {% if pr and pr.state == 'failed' %}
+                        <div class="notice-warning w-full text-left font-normal">
+                            <p>Échec : {{ pr.error }}</p>
+                            {% set link = this.errorLink(pr.error) %}
+                            {% if link %}<p class="mt-2"><a href="{{ link }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Ouvrir {{ link|replace({'https://github.com/': ''}) }} sur GitHub</a></p>{% endif %}
+                        </div>
+                    {% endif %}
+                    {% if issue.status == 'approved' %}
+                        <form method="post" action="{{ path('app_issue_publish', {id: issue.id}) }}" class="flex flex-wrap items-center gap-3">
+                            <input type="hidden" name="_token" value="{{ csrf_token('issue-publish') }}">
+                            <label class="inline-flex items-center gap-1"><input type="checkbox" name="draft" value="1" checked class="accent-php-dark"> Brouillon (draft)</label>
+                            <button class="btn btn-primary">{{ ux_icon('lucide:git-pull-request', {class: 'size-4', 'aria-hidden': 'true'}) }} {{ pr ? 'Réessayer' : 'Créer la PR' }}</button>
+                        </form>
+                        <span>Depuis ton fork, branche <code>{{ issue.pullRequestBranch }}</code>{% if not issue.manual %}, avec « Closes #{{ issue.githubNumber }} »{% endif %}.</span>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</section>

@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Issue {{ issue.reference }}{% endblock %}
+
+{% block body %}
+    <h1 class="flex flex-wrap items-center gap-3">{{ issue.manual ? issue.title : 'Issue #' ~ issue.githubNumber ~ ' — ' ~ issue.project.targetRepository }} <twig:StatusBadge :status="issue.status" /> <twig:IssueKindBadge :kind="issue.kind" /></h1>
+    <p class="mb-6 px-2"><a href="{{ issue.url }}" target="_blank" rel="noopener noreferrer">{{ issue.title }}</a></p>
+
+    {% if issue.hasActivePullRequest %}
+        <p role="status" class="notice-warning">Une PR traite déjà cette issue : ne pas en créer une autre.</p>
+    {% endif %}
+
+    <div class="panel mb-8">
+        <dl class="panel-body grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
+            <dt class="font-semibold">PR liées</dt>
+            <dd><twig:LinkedPullRequests :pullRequests="issue.linkedPullRequests" /></dd>
+            <dt class="font-semibold">Commit source</dt>
+            <dd class="font-mono">{% if issue.sourceCommit %}<a href="https://github.com/{{ issue.project.sourceRepository }}/commit/{{ issue.sourceCommit }}" target="_blank" rel="noopener noreferrer">{{ issue.sourceCommit[:12] }}</a>{% else %}—{% endif %}</dd>
+            <dt class="font-semibold">PR source</dt>
+            <dd class="break-all">{% if issue.sourcePullRequestUrl %}<a href="{{ issue.sourcePullRequestUrl }}" target="_blank" rel="noopener noreferrer">{{ issue.sourcePullRequestUrl }}</a>{% else %}—{% endif %}</dd>
+        </dl>
+    </div>
+
+    <h2>Fichiers concernés</h2>
+    <div class="overflow-x-auto">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col" rowspan="2">Fichier traduit</th>
+                    <th scope="col" rowspan="2">Changements</th>
+                    <th scope="colgroup" colspan="2" class="text-center">Révision</th>
+                    <th scope="col" rowspan="2">Mainteneur</th>
+                    <th scope="col" rowspan="2">Statut</th>
+                </tr>
+                <tr>
+                    <th scope="col">{{ issue.project.sourceLanguage }} (actuelle)</th>
+                    <th scope="col">{{ issue.project.targetLanguage }} (EN-Revision)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for change in issue.fileChanges %}
+                    <tr>
+                        <td class="font-mono text-sm">
+                            {{ change.path }}
+                            {% if change.enRevision and change.enHeadRevision and change.revisionStatus.value == 'outdated' %}
+                                <a href="{{ path('app_issue_file_diff', {id: issue.id, fileId: change.id}) }}">[diff]</a>
+                            {% endif %}
+                        </td>
+                        <td class="whitespace-nowrap text-sm font-semibold">
+                            {% if change.linesAdded or change.linesRemoved %}
+                                <span class="text-green-800">+{{ change.linesAdded }}</span> <span class="text-[#a00]">-{{ change.linesRemoved }}</span>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td class="whitespace-nowrap"><twig:Sha :sha="change.enHeadRevision" :repository="issue.project.sourceRepository" :copy="true" /></td>
+                        <td class="whitespace-nowrap"><twig:Sha :sha="change.enRevision" :repository="issue.project.sourceRepository" /></td>
+                        <td class="text-sm">{% if change.maintainer %}<a href="https://github.com/{{ change.maintainer }}" target="_blank" rel="noopener noreferrer">{{ change.maintainer }}</a>{% else %}—{% endif %}</td>
+                        <td><twig:RevisionStatus :status="change.revisionStatus" /></td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="6" class="text-sm">Aucun fichier analysé.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <twig:IssueUpdatePanel :issue="issue" />
+{% endblock %}

@@ -1,0 +1,7 @@
+{% props sha, repository, copy = false %}
+{% if sha %}
+    <span class="inline-flex items-center gap-1">
+        {% if copy %}<button type="button" class="btn btn-secondary px-1.5 py-0 text-xs" data-controller="clipboard" data-clipboard-text-value="{{ sha }}" data-action="clipboard#copy" aria-label="Copier le sha {{ sha }}">Copier</button>{% endif %}
+        <a class="font-mono text-sm" href="https://github.com/{{ repository }}/commit/{{ sha }}" target="_blank" rel="noopener noreferrer" title="{{ sha }}">{{ sha[:10] }}</a>
+    </span>
+{% else %}—{% endif %}

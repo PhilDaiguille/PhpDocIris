@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@source "../../templates";
+@source "../../src";
+
+/* Look & feel inspired by doc.php.net (shared.php.net/styles/defaults.css). */
+@theme {
+    --font-sans: "Fira Sans", "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "Source Code Pro", "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --color-php-grey: #333;
+    --color-php-dark: #4F5B93;
+    --color-php-medium: #7A86B8;
+    --color-php-table: #8892BF;
+    --color-php-page: #C4C9DF;
+    --color-php-light: #E2E4EF;
+    --color-php-magenta: #793862;
+    --color-php-link: #369;
+    --color-php-link-hover: #693;
+
+    --radius-php: 2px;
+}
+
+@layer base {
+    body {
+        @apply bg-php-page font-sans text-php-grey leading-normal;
+    }
+
+    h1, h2 {
+        @apply mb-6 rounded-b-php border-b border-php-medium bg-php-light px-2 py-1.5 font-bold leading-6 text-php-grey;
+    }
+    h1 { @apply border-t-2 border-t-php-dark text-2xl; }
+    h2 { @apply text-xl; }
+    h3 { @apply mb-4 border-b border-php-medium px-2 py-1.5 text-lg font-bold; }
+
+    /* External links open in a new tab: say it visually and to screen readers. */
+    a[target="_blank"]::after {
+        content: "↗" / " (nouvel onglet)";
+        @apply ml-0.5 text-[0.75em] no-underline;
+    }
+
+    main a:not(.btn, .plain) {
+        @apply border-b border-current text-php-link no-underline hover:text-php-link-hover focus-visible:text-php-link-hover;
+    }
+
+    main table { @apply mb-6 w-full border-separate border-spacing-0 text-left; }
+    main thead tr { @apply bg-php-table; }
+    main thead th { @apply border-b-2 border-php-dark px-2 py-1.5 font-semibold text-black; }
+    /* php.net uses #bbd/#E2E4EF zebra; #bbd dropped: links (#369) on it fall below WCAG AA contrast. */
+    main tbody tr:nth-child(odd) { @apply bg-white; }
+    main tbody tr:nth-child(even) { @apply bg-php-light; }
+    main td { @apply px-2 py-1.5; }
+
+    code, pre { @apply font-mono; }
+    :focus-visible { @apply outline-2 outline-offset-2 outline-php-dark; }
+}
+
+@layer components {
+    /* php.net ".panel": light blue frame, white body */
+    .panel { @apply rounded-php border border-php-page bg-php-light; }
+    .panel-body { @apply rounded-b-php bg-white px-4 py-3; }
+
+    .btn {
+        @apply inline-flex cursor-pointer items-center gap-1 rounded-php border px-3 py-1.5 text-sm font-semibold no-underline shadow-[inset_0_1px_0_rgba(255,255,255,.15)];
+    }
+    .btn-primary { @apply border-php-grey bg-php-dark text-white hover:bg-php-grey; }
+    .btn-secondary { @apply border-php-medium bg-php-light text-php-grey hover:bg-white; }
+    .btn-success { @apply border-green-900 bg-green-700 text-white hover:bg-green-800; }
+    .btn-danger { @apply border-php-magenta bg-php-magenta text-white hover:bg-php-grey; }
+
+    .badge { @apply inline-flex rounded-php px-2 py-0.5 text-xs font-semibold; }
+
+    /* php.net ".warning" */
+    .notice-warning { @apply mb-6 border border-[#eecdde] bg-[#f9ecf2] px-4 py-2 font-semibold text-[#660000]; }
+    .notice-success { @apply mb-6 border border-green-200 bg-green-50 px-4 py-2 font-semibold text-green-900; }
+
+    .field { @apply mt-1 w-full rounded-php border-0 bg-white px-3 py-2 text-sm text-php-grey shadow-[inset_0_1px_2px_rgba(0,0,0,.2)] ring-1 ring-php-page; }
+}

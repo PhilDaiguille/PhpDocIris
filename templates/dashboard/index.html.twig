@@ -1,0 +1,65 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block body %}
+    <h1>Dashboard</h1>
+
+    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <twig:StatCard label="Issues" :value="stats.issues" icon="lucide:circle-dot" />
+        <a href="{{ path('app_issue_index', {kind: 'new_file'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Nouveaux fichiers" :value="stats.newFiles" icon="lucide:file-plus" /></a>
+        <a href="{{ path('app_issue_index', {kind: 'update'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Mises à jour" :value="stats.updates" icon="lucide:file-pen" /></a>
+        <twig:StatCard label="À réviser" :value="stats.toReview" icon="lucide:eye" />
+        <twig:StatCard label="Traductions proposées" :value="stats.proposedTranslations" icon="lucide:languages" />
+        <twig:StatCard label="PR créées" :value="stats.pullRequests" icon="lucide:git-pull-request" />
+    </div>
+
+    {% for summary in summaries %}
+        {% set lang = summary.project.targetLanguage %}
+        <h2>Où en est {{ summary.project.targetRepository }} <span class="font-normal">({{ lang|language_name('fr') }})</span></h2>
+        {% if summary.rows is empty %}
+            <p class="notice-warning">doc.php.net est injoignable pour le moment : résumé indisponible.</p>
+        {% else %}
+            {% set upToDate = summary.rows|filter(r => r.status == 'Up to date')|first %}
+            {% set percent = upToDate ? upToDate.filesPercent|replace({'%': ''}) : 0 %}
+            <div class="mb-4 px-2">
+                <div class="mb-1 flex justify-between text-sm font-semibold">
+                    <span>Fichiers à jour</span><span>{{ upToDate.filesPercent ?? '—' }}</span>
+                </div>
+                <div class="h-3 overflow-hidden rounded-php bg-php-light" role="progressbar" aria-label="Fichiers à jour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}">
+                    <div class="h-full bg-php-dark" style="width: {{ percent }}%"></div>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table>
+                    <thead><tr><th scope="col">Statut des fichiers</th><th scope="col">Fichiers</th><th scope="col">% fichiers</th><th scope="col">Taille (kB)</th><th scope="col">% taille</th></tr></thead>
+                    <tbody>
+                        {% for row in summary.rows %}
+                            <tr>
+                                <td>{{ row.status }}</td>
+                                <td class="font-semibold">{{ row.files }}</td>
+                                <td>{{ row.filesPercent }}</td>
+                                <td>{{ row.sizeKb }}</td>
+                                <td>{{ row.sizePercent }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="mb-8 px-2 text-sm">
+                Source : <a href="https://doc.php.net/revcheck.php?p=filesummary&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">revcheck {{ lang }}</a>
+                · <a href="https://doc.php.net/revcheck.php?p=files&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">fichiers obsolètes</a>
+                · <a href="https://doc.php.net/revcheck.php?p=missfiles&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">non traduits</a>
+            </p>
+        {% endif %}
+    {% endfor %}
+
+    <h2>Avancement de toutes les traductions</h2>
+    <figure class="mb-8 overflow-x-auto px-2">
+        <img src="{{ statusImageUrl }}" alt="Graphique doc.php.net : pourcentage de fichiers à jour pour chaque langue de la documentation PHP" loading="lazy" class="max-w-full">
+        <figcaption class="mt-1 text-xs">Source : <a href="https://doc.php.net/revcheck.php" target="_blank" rel="noopener noreferrer">doc.php.net</a></figcaption>
+    </figure>
+
+    <h2>Issues récentes</h2>
+    {{ include('issue/_table.html.twig', {issues: recentIssues}) }}
+{% endblock %}

@@ -1,0 +1,9 @@
+{% props issue %}
+<tr>
+    <td class="font-mono text-sm">{{ issue.reference }}</td>
+    <td><a href="{{ path('app_issue_show', {id: issue.id}) }}">{{ issue.title }}</a></td>
+    <td><twig:IssueKindBadge :kind="issue.kind" /></td>
+    <td class="text-sm">{{ issue.project.sourceLanguage }} → {{ issue.project.targetLanguage }}</td>
+    <td><twig:StatusBadge :status="issue.status" /></td>
+    <td><twig:LinkedPullRequests :pullRequests="issue.linkedPullRequests" /></td>
+</tr>

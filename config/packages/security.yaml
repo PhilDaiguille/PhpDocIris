@@ -1,0 +1,23 @@
+security:
+    providers:
+        github_users:
+            id: App\Shared\Infrastructure\Security\GitHubUserProvider
+
+    firewalls:
+        dev:
+            # Ensure dev tools and static assets are always allowed
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+        main:
+            lazy: true
+            provider: github_users
+            custom_authenticators:
+                - App\Shared\Infrastructure\Security\GitHubAuthenticator
+            entry_point: App\Shared\Infrastructure\Security\GitHubAuthenticator
+            logout:
+                path: app_logout
+
+    # Note: Only the *first* matching rule is applied
+    access_control:
+        - { path: ^/connect/github, roles: PUBLIC_ACCESS }
+        - { path: ^/, roles: ROLE_USER }

@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Repository\Domain\Entity\Project;
+use App\Synchronization\Application\Query\DashboardStats;
+use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Synchronization\Infrastructure\PhpNet\RevcheckClient;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class DashboardController extends AbstractController
+{
+    #[Route('/', name: 'app_dashboard', methods: ['GET'])]
+    public function __invoke(DashboardStats $stats, EntityManagerInterface $entityManager, RevcheckClient $revcheck): Response
+    {
+        // revcheck only knows the official php/doc-* translations
+        $phpDocProjects = array_filter(
+            $entityManager->getRepository(Project::class)->findAll(),
+            static fn (Project $p): bool => 'php/doc-en' === $p->getSourceRepository(),
+        );
+
+        return $this->render('dashboard/index.html.twig', [
+            'stats' => $stats(),
+            'recentIssues' => $entityManager->getRepository(SynchronizationIssue::class)->findBy([], ['detectedAt' => 'DESC'], 5),
+            'statusImageUrl' => RevcheckClient::STATUS_IMAGE_URL,
+            'summaries' => array_map(
+                static fn (Project $p): array => ['project' => $p, 'rows' => $revcheck->fileSummary($p->getTargetLanguage())],
+                array_values($phpDocProjects),
+            ),
+        ]);
+    }
+}

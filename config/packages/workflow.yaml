@@ -1,0 +1,23 @@
+framework:
+    workflows:
+        synchronization_issue:
+            type: state_machine
+            marking_store:
+                type: method
+                property: status
+            supports:
+                - App\Synchronization\Domain\Entity\SynchronizationIssue
+            initial_marking: detected
+            places: [detected, analyzed, no_change_needed, translated, review_required, approved, rejected, published]
+            transitions:
+                analyze: { from: detected, to: analyzed }
+                skip: { from: analyzed, to: no_change_needed }
+                translate: { from: analyzed, to: translated }
+                request_review: { from: translated, to: review_required }
+                approve: { from: review_required, to: approved }
+                reject: { from: review_required, to: rejected }
+                retry: { from: rejected, to: analyzed }
+                # Human approval is mandatory before publishing.
+                publish: { from: approved, to: published }
+                # Our PR was closed without merge on GitHub: the work can be redone.
+                reopen: { from: published, to: analyzed }

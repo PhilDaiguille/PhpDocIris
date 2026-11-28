@@ -1,0 +1,16 @@
+framework:
+    http_client:
+        scoped_clients:
+            # Local CPU inference can be slow: a generous idle timeout avoids aborting long generations.
+            ollama.client:
+                base_uri: '%env(AI_ENDPOINT)%'
+                timeout: '%env(float:AI_TIMEOUT)%'
+
+ai:
+    # see https://symfony.com/doc/current/ai/components/platform.html
+    # Change model with AI_MODEL only; change provider by adding a platform here
+    # and pointing SymfonyAiTranslationEngine at it.
+    platform:
+        ollama:
+            endpoint: '%env(AI_ENDPOINT)%'
+            http_client: ollama.client

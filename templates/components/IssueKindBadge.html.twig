@@ -1,0 +1,8 @@
+{% props kind %}
+{% set colors = {
+    new_file: 'bg-[#f9ecf2] text-[#660000]',
+    update: 'bg-amber-100 text-amber-900',
+    mixed: 'bg-php-medium text-white',
+    nothing: 'bg-gray-200 text-gray-700',
+} %}
+<span class="badge {{ colors[kind.value] }}">{{ kind.label }}</span>

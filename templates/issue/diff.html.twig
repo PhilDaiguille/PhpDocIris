@@ -1,0 +1,20 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Diff {{ file.path }}{% endblock %}
+
+{% block body %}
+    <h1>Diff EN — {{ file.path }}</h1>
+    <p class="mb-4 px-2 text-sm">
+        <a href="{{ path('app_issue_show', {id: issue.id}) }}">← Issue {{ issue.reference }}</a>
+        · changements de <strong>{{ issue.project.sourceRepository }}</strong> depuis la révision traduite
+        (<span class="text-green-800">+{{ diff.added }}</span> <span class="text-[#a00]">-{{ diff.removed }}</span>)
+    </p>
+
+    <div class="panel overflow-hidden">
+        <div class="px-4 py-3 font-mono text-sm">
+            <p>{{ file.path }}</p>
+            <p><twig:Sha :sha="file.enRevision" :repository="issue.project.sourceRepository" /> → <twig:Sha :sha="file.enHeadRevision" :repository="issue.project.sourceRepository" :copy="true" /></p>
+        </div>
+        <twig:DiffTable :diff="diff" label="Diff EN ligne par ligne" />
+    </div>
+{% endblock %}

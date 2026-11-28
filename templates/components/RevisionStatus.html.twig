@@ -1,0 +1,14 @@
+{% props status %}
+{% set colors = {
+    up_to_date: 'bg-green-100 text-green-900',
+    outdated: 'bg-amber-100 text-amber-900',
+    untranslated: 'bg-[#f9ecf2] text-[#660000]',
+    no_revision: 'bg-gray-200 text-gray-800',
+    source_missing: 'bg-gray-200 text-gray-800',
+    do_not_translate: 'bg-gray-200 text-gray-800',
+} %}
+{% if status %}
+    <span class="badge {{ colors[status.value] }}">{{ status.label }}</span>
+{% else %}
+    <span class="text-xs text-gray-600">non vérifié</span>
+{% endif %}
