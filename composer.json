@@ -14,6 +14,7 @@
         "doctrine/orm": "^3.8",
         "knpuniversity/oauth2-client-bundle": "^2.20",
         "league/oauth2-github": "^3.1",
+        "nelmio/security-bundle": "^3.9",
         "sebastian/diff": "^9.0",
         "symfony/ai-bundle": "^0.15.0",
         "symfony/ai-ollama-platform": "^0.15.0",

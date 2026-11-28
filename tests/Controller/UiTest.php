@@ -266,6 +266,34 @@ final class UiTest extends WebTestCase
         self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
     }
 
+    public function testPagesSendSecurityHeadersAndTheImportmapCarriesTheCspNonce(): void
+    {
+        $this->client->loginUser(new User('octocat'));
+        $crawler = $this->client->request('GET', '/review');
+
+        $headers = $this->client->getResponse()->headers;
+        self::assertSame('DENY', $headers->get('X-Frame-Options'));
+        self::assertSame('nosniff', $headers->get('X-Content-Type-Options'));
+        $csp = (string) $headers->get('Content-Security-Policy');
+        self::assertStringContainsString("frame-ancestors 'none'", $csp);
+        self::assertStringNotContainsString('unsafe-inline', explode('style-src', $csp)[0], 'No inline script without nonce');
+        self::assertMatchesRegularExpression("/script-src[^;]*'nonce-([^']+)'/", $csp);
+        preg_match("/'nonce-([^']+)'/", $csp, $m);
+        self::assertSame($m[1], $crawler->filter('script[type="importmap"]')->attr('nonce'), 'The importmap runs under the CSP');
+    }
+
+    public function testLogoutNeedsTheCsrfTokenOfTheLink(): void
+    {
+        $this->client->loginUser(new User('octocat'));
+        $crawler = $this->client->request('GET', '/review');
+        $logout = $crawler->selectLink('Déconnexion')->link()->getUri();
+        self::assertStringContainsString('_csrf_token=', $logout);
+
+        $this->client->request('GET', '/logout'); // a forged link, e.g. <img src="/logout"> on another site
+        $this->client->request('GET', '/review');
+        self::assertResponseIsSuccessful('Still logged in');
+    }
+
     public function testAnInvalidRepositoryLinkIsRejected(): void
     {
         $this->client->loginUser(new User('octocat'));

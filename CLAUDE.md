@@ -129,4 +129,7 @@ Also done: publish refuses when the target file changed upstream since generatio
 update-only issues, status `detected` only); `app:ai:benchmark` (real cases in `tests/fixtures/benchmark/`, reports in `docs/benchmarks/`);
 `.ent` files align on `<!ENTITY name` anchors and skip the XML document check; daily `database-backup` in `compose.prod.yaml`.
 The old "Phase 3" (segment parsers) is dropped: anchor-aligned block updates replaced it. PRs go through the Git Data API, the prod image needs no `git`.
+Security: `nelmio/security-bundle` (CSP enforce with script nonce — any inline `<script>` needs `nonce="{{ csp_nonce('script') }}"`,
+new external origins go in `config/packages/nelmio_security.yaml`; clickjacking DENY, nosniff, referrer/permissions policy), logout with CSRF
+(`logout_path()`), HSTS from Caddy in prod, `compose.prod.yaml` requires the secrets (`:?`) and `SYMFONY_TRUSTED_HOSTS`.
 Next: VPS deployment, doc-fr in production, see `ROADMAP.md`.

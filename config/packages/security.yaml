@@ -16,6 +16,7 @@ security:
             entry_point: App\Shared\Infrastructure\Security\GitHubAuthenticator
             logout:
                 path: app_logout
+                enable_csrf: true # a third-party page can't log users out
 
     # Note: Only the *first* matching rule is applied
     access_control:

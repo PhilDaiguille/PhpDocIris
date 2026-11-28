@@ -1,0 +1,46 @@
+nelmio_security:
+    # prevents framing of the entire site
+    clickjacking:
+        paths:
+            '^/.*': DENY
+
+    # disables content type sniffing for script resources
+    content_type:
+        nosniff: true
+
+    # Full URL on same-origin requests, origin only to other HTTPS sites, nothing to HTTP.
+    referrer_policy:
+        enabled: true
+        policies:
+            - 'no-referrer'
+            - 'strict-origin-when-cross-origin'
+
+    # Inline scripts (importmap) need the per-request nonce: {{ importmap('app', {nonce: csp_nonce('script')}) }}.
+    # HTTPS redirect and HSTS are Caddy's job (compose.prod.yaml), not forced_ssl: it would loop behind a TLS proxy.
+    csp:
+        enforce:
+            level1_fallback: false
+            default-src: ['self']
+            script-src: ['self']
+            style-src: ['self', 'unsafe-inline', 'https://fonts.googleapis.com'] # style="" attributes (progress bars)
+            font-src: ['self', 'https://fonts.gstatic.com']
+            img-src: ['self', 'data:', 'https://doc.php.net']
+            connect-src: ['self']
+            object-src: ['none']
+            base-uri: ['self']
+            form-action: ['self']
+            frame-ancestors: ['none']
+
+    permissions_policy:
+        enabled: true
+        policies:
+            camera: []
+            microphone: []
+            geolocation: []
+
+when@dev:
+    nelmio_security:
+        csp:
+            enforce:
+                # FrankenPHP hot reload (dev only)
+                script-src: ['self', 'https://cdn.jsdelivr.net']

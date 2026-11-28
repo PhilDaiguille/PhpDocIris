@@ -11,7 +11,7 @@
         {% block stylesheets %}{% endblock %}
 
         {% block javascripts %}
-            {% block importmap %}{{ importmap('app') }}{% endblock %}
+            {% block importmap %}{{ importmap('app', {nonce: csp_nonce('script')}) }}{% endblock %}
         {% endblock %}
 
         {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
@@ -44,7 +44,7 @@
                 {% endfor %}
                 {% if app.user %}
                     <span class="ml-auto text-sm text-php-light">@{{ app.user.userIdentifier }}</span>
-                    <a href="{{ path('app_logout') }}" class="px-3 text-sm text-white hover:bg-php-grey">Déconnexion</a>
+                    <a href="{{ logout_path() }}" class="px-3 text-sm text-white hover:bg-php-grey">Déconnexion</a>
                 {% endif %}
             </nav>
         </header>
