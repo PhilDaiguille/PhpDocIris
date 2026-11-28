@@ -14,7 +14,7 @@ src/<Context>/
 ├── Domain/          # pure PHP + Doctrine mapping attributes; no services, no HTTP, no container
 │   ├── Entity/      # Doctrine entities + backed enums
 │   ├── ValueObject/ # final readonly, validate in constructor, throw \InvalidArgumentException
-│   ├── Repository/  # interfaces only (e.g. TranslationRepositoryInterface)
+│   ├── Repository/  # interfaces only (e.g. GlossaryRepositoryInterface)
 │   └── Service/     # domain contracts (e.g. TranslationEngineInterface)
 ├── Application/
 │   ├── Command/     # final readonly messages + #[AsMessageHandler] handlers

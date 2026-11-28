@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Glossaire — {{ project.targetRepository }}{% endblock %}
+
+{% block body %}
+    <h1>Glossaire {{ project.sourceLanguage }} → {{ project.targetLanguage }} — {{ project.targetRepository }}</h1>
+    <p class="mb-4 px-2 text-sm">Ces termes sont envoyés au modèle à chaque traduction de ce projet, qui doit les traduire exactement ainsi.
+        Inutile d'y mettre les identifiants (fonctions, balises, entités) : ils ne sont jamais traduits.</p>
+
+    <div class="mb-8 overflow-x-auto">
+        <table>
+            <thead><tr><th scope="col">Terme source</th><th scope="col">Traduction imposée</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                {% for entry in entries %}
+                    <tr>
+                        <td>{{ entry.term }}</td>
+                        <td>{{ entry.translation }}</td>
+                        <td class="text-right">
+                            <form method="post" action="{{ path('app_glossary_delete', {id: project.id, entry: entry.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('glossary-delete') }}">
+                                <button class="btn btn-secondary" aria-label="Retirer {{ entry.term }}">Retirer</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="3" class="text-sm">Glossaire vide.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <section class="panel max-w-xl">
+        <h2 class="mb-0 border-0 bg-transparent">Ajouter un terme</h2>
+        <div class="panel-body">
+            {{ form_start(form, {attr: {class: 'space-y-4'}}) }}
+                {% for child in form %}
+                    {% if child.vars.name != '_token' %}
+                        <div>
+                            {{ form_label(child, null, {label_attr: {class: 'block text-sm font-semibold'}}) }}
+                            {{ form_widget(child, {attr: {class: 'field'}}) }}
+                            <div class="mt-1 text-sm text-[#660000]">{{ form_errors(child) }}</div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+                <button class="btn btn-primary">Ajouter</button>
+            {{ form_end(form) }}
+        </div>
+    </section>
+{% endblock %}

@@ -8,7 +8,7 @@ description: Add, swap or tune a translation engine or AI model in PhpDocIris (O
 Business code depends only on `App\Translation\Domain\Service\TranslationEngineInterface`:
 `translate(TranslationRequest): TranslationResult`. Never leak Symfony AI types outside `Infrastructure/TranslationEngine/SymfonyAi/`.
 
-- `TranslationRequest` (readonly): `text`, `sourceLanguage`/`targetLanguage` (`LanguageCode`), `glossary` (term ⇒ translation), `format` hint, `sourceHash()`.
+- `TranslationRequest` (readonly): `text`, `sourceLanguage`/`targetLanguage` (`LanguageCode`), `glossary` (term ⇒ translation), `format` hint, update mode (`previousSource`/`previousTranslation`), `context`.
 - `TranslationResult` (readonly): `text`, `engine`, `model` — stored on `Translation` for traceability.
 - `ConfiguredTranslationEngine` is the alias of the interface; it picks an engine from a locator by env `TRANSLATION_ENGINE`.
 
@@ -39,4 +39,4 @@ Benchmark a model on real blocks before switching (see CLAUDE.md AI section for 
 
 ## Never
 - Let the model restructure a file: engines receive extracted segments, parsers rebuild the file.
-- Call the model for a text whose hash already has a non-rejected `Translation` (`TranslationRepositoryInterface::findReusable`).
+- Call the model for blocks that did not change in EN (`FileUpdater` only sends changed regions).

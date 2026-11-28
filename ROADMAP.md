@@ -14,7 +14,7 @@ _Dernière mise à jour : 2026-11-28._
 - Docker Compose : `php`, `worker`, `database`, `ollama`, `ollama-pull` (modèle dans un volume).
 - Auth GitHub OAuth, liste blanche `ALLOWED_GITHUB_LOGINS`.
 - UI Twig + Symfony UX (Twig/Live Components, Stimulus, Turbo, UX Icons) + Tailwind v4, DA de doc.php.net, liens externes en nouvel onglet.
-- 76 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
+- 100 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
 - `CLAUDE.md` + 4 skills (`.claude/skills/`).
 
 ### Synchronisation (GitHub)
@@ -71,9 +71,9 @@ _Dernière mise à jour : 2026-11-28._
 
 ## 🟠 Important
 
-- [ ] Synchronisation périodique via le Scheduler (`src/Schedule.php` est vide).
-- [ ] Suivi des issues fermées sur GitHub (l'état de nos PR est fait).
-- [ ] Écran de gestion du **glossaire** par projet (l'entité existe, pas d'UI).
+- [x] Synchronisation toutes les heures (`SyncAllProjects` dans `src/Schedule.php`) avec le `GITHUB_TOKEN` de service ; rien ne tourne s'il est vide.
+- [x] Issues fermées sur GitHub : marquées « fermée » à la synchro et masquées des listes (rouvertes si elles reviennent).
+- [x] Écran du **glossaire** par projet (`/projects/{id}/glossary`, lien depuis Projets), envoyé au modèle à chaque traduction.
 - [ ] Benchmark versionné (`app:ai:benchmark`) et essai de `qwen3:4b` si la RAM du VPS le permet.
 - [x] CI : décommenter base de test + PHPUnit + `schema:validate` dans `.github/workflows/ci.yaml`.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
@@ -82,8 +82,8 @@ _Dernière mise à jour : 2026-11-28._
 ## 🟡 Plus tard / nettoyage
 
 - [ ] Vérifier que l'org `php` n'applique pas de « OAuth App access restrictions » (sinon : faire approuver l'app, ou passer à une GitHub App).
-- [ ] Synchro planifiée : choisir son jeton (`GITHUB_TOKEN` de service ou dernier admin connecté).
-- [ ] Supprimer l'ancien flux segment par segment (composant `TranslationReview`, `TranslateSegment`, entité `Translation`) : `/review` est devenue la file des issues à relire.
+- [x] Synchro planifiée : jeton `GITHUB_TOKEN` de service (à mettre dans le coffre prod).
+- [x] Ancien flux segment par segment supprimé (`TranslationReview`, `TranslateSegment`, entité `Translation`).
 - [ ] Page d'historique des traitements (`TranslationRun` est enregistré, pas affiché).
 - [ ] Afficher les messages Messenger en échec (transport `failed`).
 - [ ] Cas non gérés : fichiers `.ent`, détection « Broken XML », moteur Argos.

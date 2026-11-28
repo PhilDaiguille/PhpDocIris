@@ -23,7 +23,7 @@ Twig + Symfony UX (Stimulus, Turbo, Twig/Live Components, UX Icons) + Tailwind v
 | `Shared/` | cross-cutting infra | `Infrastructure/Security/` (GitHub OAuth, allowlist) |
 | `Repository/` | projects (source/target repo + languages), Git & GitHub access | `Domain/Entity/Project`, `UI/Command/InitProjectCommand` |
 | `Synchronization/` | issues, file changes, diff, parsers | `Domain/Entity/SynchronizationIssue` (workflow), `FileChange`, `Application/Query/DashboardStats` |
-| `Translation/` | translations, glossary, runs, engines | `Domain/Service/TranslationEngineInterface`, `Infrastructure/TranslationEngine/*`, `Application/Command/TranslateSegment(Handler)` |
+| `Translation/` | file proposals, glossary, runs, engines | `Domain/Service/TranslationEngineInterface`, `Infrastructure/TranslationEngine/*`, `Application/Service/FileUpdater`, `NewFileTranslator`, `Domain/Repository/GlossaryRepositoryInterface` |
 | `PullRequest/` | branches, commits, PRs | `Domain/Entity/PullRequest` (refuses `main`/`master`) |
 | `Controller/`, `Twig/Components/` | thin web layer | Dashboard, Issue, Review, Security |
 
@@ -38,7 +38,7 @@ Layers per context: `Domain/` (entities, value objects, interfaces — no framew
 4. **Never translate identifiers**: tags, attributes, entities, code, function/var names, URLs, paths, placeholders (see `prompts/translator.md`).
 5. **Validate deterministically** (XML well-formedness, Markdown structure, preserved IDs) — never trust model output blindly.
 6. **No single-model dependency**: code depends on `TranslationEngineInterface` only.
-7. **No useless re-translation**: `Translation.sourceHash` (sha256) + `findReusable()`; same text ⇒ no model call.
+7. **No useless re-translation**: only blocks changed in EN are sent to the model (`UpdateRegionFinder`); output equal to the old block (modulo line breaks) keeps the original text.
 8. **Isolate Git working copies**: one directory per run, guarded by `LockFactory` — never a hand-made lock file.
 9. Secrets go in the vault (`bin/console secrets:set`) or `.env.local`, never in `.env`. User tokens are only stored encrypted.
 
@@ -113,6 +113,9 @@ prose blocks translated one by one with CONTEXT (file path + previous translated
 `EN-Revision/Maintainer (logged-in reviewer)/Status: ready|wip` + `Reviewed: no`. Files with `<?do-not-translate?>` (redirects.xml)
 are status `do_not_translate` and never sent to the model. Model output is sanitized (/no_think, delimiters, fences) and
 re-indented (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
+Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
+issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
+(`GlossaryEntry`, sent with every request). The old segment flow (`Translation`, `TranslateSegment`, `TranslationReview`) was removed.
 Next: Phase 2 rest,
 Phase 3 sync (XML/Markdown parsers, diff via `sebastian/diff`, segment extraction),
 

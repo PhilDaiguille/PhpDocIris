@@ -9,7 +9,7 @@ description: Build or change PhpDocIris web UI with Twig, Symfony UX (Twig Compo
 - Layout: `templates/base.html.twig` (nav, flashes, `importmap('app')`).
 - Anonymous Twig components: `templates/components/*.html.twig` with `{% props %}` — `StatCard`, `StatusBadge`, `IssueRow`, `SideBySideDiff`.
 - Live components: PHP class `src/Twig/Components/<Name>.php` (`#[AsLiveComponent]`, `DefaultActionTrait`, `#[LiveProp]`, `#[LiveAction]`)
-  + template `templates/components/<Name>.html.twig`. Example: `TranslationReview` (approve/reject a `Translation`).
+  + template `templates/components/<Name>.html.twig`. Example: `IssueUpdatePanel` (AI proposal progress, edit, approve/reject).
 - CSS: `assets/styles/app.css` (`@import "tailwindcss"` + `@source` on templates/src). JS: `assets/app.js`, Stimulus controllers in `assets/controllers/`.
 - Controllers: `src/Controller/*` extend `AbstractController`, `#[Route]` attributes, stay thin (query/handler does the work).
 
@@ -31,6 +31,6 @@ description: Build or change PhpDocIris web UI with Twig, Symfony UX (Twig Compo
 ## Test
 - Page: `WebTestCase`, `$client->loginUser(new App\Shared\Infrastructure\Security\User('octocat'))` (`octocat` is allow-listed in `.env.test`),
   `assertResponseIsSuccessful()`, `assertAnySelectorTextContains()`.
-- Live component: `use InteractsWithLiveComponents;` → `$this->createLiveComponent('TranslationReview', ['translation' => $t], $client)->actingAs($user)->call('approve')`,
+- Live component: `use InteractsWithLiveComponents;` → `$this->createLiveComponent('IssueUpdatePanel', ['issue' => $issue], $client)->actingAs($user)->call('<action>')`,
   then assert on the entity (see `tests/Controller/UiTest.php`).
 - `bin/console lint:twig templates/` before committing.

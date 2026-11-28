@@ -29,7 +29,7 @@ Apply transitions with `#[Target('synchronization_issue')] WorkflowInterface` �
 - **No publish without `approved`** (workflow). Autonomous mode, when added, must be opt-in per project and still go through validation.
 - **Parsers own structure**: rebuild files from the original tree + translated segments; the LLM never returns a whole file.
 - **Deterministic validation before review**: a failing check ⇒ never `request_review` silently; record the error on `TranslationRun`.
-- **Skip unchanged text**: hash segments (`SourceHash`), reuse via `findReusable()`.
+- **Skip unchanged text**: only blocks changed in EN go to the model (`UpdateRegionFinder`); identical output keeps the ES text.
 - **One working copy per run** under `var/share/worktrees/<project>/<run>` guarded by `LockFactory::createLock('repo-'.$projectId)`; clean up in `finally`.
 - **Idempotent & de-duplicated**: unique `(project, github_number)` on issues; `SynchronizationIssue::hasActivePullRequest()` (open/merged PR found on GitHub) ⇒ never start a new PR; also check our own branch before creating one.
 - GitHub calls: scoped `HttpClient` (`github.client`, base URI `https://api.github.com`, token from `%env(GITHUB_TOKEN)%`), handle rate limit (403/429 + `retry-after`).

@@ -98,6 +98,8 @@ final readonly class ImportIssuesHandler
                 ++$created;
             } else {
                 $issue->rename($data['title']);
+                $issue->markOpen(true);
+                unset($existing[$data['number']]);
                 ++$updated;
             }
 
@@ -106,6 +108,11 @@ final readonly class ImportIssuesHandler
             foreach ($issue->getFileChanges() as $file) {
                 $file->recordRevisionCheck($this->revisions->check($project, $file->getPath()));
             }
+        }
+
+        // Not in the open list any more: closed on GitHub.
+        foreach ($existing as $issue) {
+            $issue->markOpen(false);
         }
 
         $this->entityManager->flush();

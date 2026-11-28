@@ -13,7 +13,6 @@ framework:
             sync: 'sync://'
 
         routing:
-            App\Translation\Application\Command\TranslateSegment: async
             App\Synchronization\Application\Command\ImportIssues: async
             App\Translation\Application\Command\GenerateIssueUpdate: async
             App\PullRequest\Application\Command\PublishIssuePullRequest: async

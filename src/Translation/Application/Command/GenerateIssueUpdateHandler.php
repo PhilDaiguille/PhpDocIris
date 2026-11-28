@@ -14,7 +14,7 @@ use App\Translation\Application\Service\NewFileTranslator;
 use App\Translation\Domain\Entity\FileTranslationProposal;
 use App\Translation\Domain\Entity\ProposalStatus;
 use App\Translation\Domain\Entity\TranslationRun;
-use App\Translation\Domain\Repository\TranslationRepositoryInterface;
+use App\Translation\Domain\Repository\GlossaryRepositoryInterface;
 use App\Translation\Domain\ValueObject\LanguageCode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -31,7 +31,7 @@ final readonly class GenerateIssueUpdateHandler
         private GitHubClient $github,
         private FileUpdater $updater,
         private NewFileTranslator $newFiles,
-        private TranslationRepositoryInterface $translations,
+        private GlossaryRepositoryInterface $glossary,
         private LockFactory $locks,
         private LoggerInterface $logger,
         #[Target('synchronization_issue')] private WorkflowInterface $workflow,
@@ -89,7 +89,7 @@ final readonly class GenerateIssueUpdateHandler
                     $maintainer,
                     new LanguageCode($project->getSourceLanguage()),
                     $target,
-                    $this->translations->glossaryFor($project, $target),
+                    $this->glossary->glossaryFor($project, $target),
                     $progress,
                     $file->getPath(),
                 ));
@@ -110,7 +110,7 @@ final readonly class GenerateIssueUpdateHandler
                 (string) $file->getEnHeadRevision(),
                 new LanguageCode($project->getSourceLanguage()),
                 $target,
-                $this->translations->glossaryFor($project, $target),
+                $this->glossary->glossaryFor($project, $target),
                 $progress,
                 $file->getPath(),
             );

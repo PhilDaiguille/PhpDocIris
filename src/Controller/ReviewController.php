@@ -18,7 +18,7 @@ final class ReviewController extends AbstractController
     {
         return $this->render('review/index.html.twig', [
             'issues' => $entityManager->getRepository(SynchronizationIssue::class)
-                ->findBy(['status' => 'review_required'], ['detectedAt' => 'ASC']),
+                ->findBy(['status' => 'review_required', 'closedAt' => null], ['detectedAt' => 'ASC']),
         ]);
     }
 }

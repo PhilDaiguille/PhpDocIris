@@ -37,6 +37,10 @@ class SynchronizationIssue
     #[ORM\Column]
     private \DateTimeImmutable $detectedAt;
 
+    /** Set when the GitHub issue is no longer open (closed by our merged PR or by hand); hidden from the lists. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $closedAt = null;
+
     /** @var Collection<int, FileChange> */
     #[ORM\OneToMany(targetEntity: FileChange::class, mappedBy: 'issue', cascade: ['persist'], orphanRemoval: true)]
     private Collection $fileChanges;
@@ -84,6 +88,22 @@ class SynchronizationIssue
             $update => IssueKind::Update,
             default => IssueKind::Nothing,
         };
+    }
+
+    /** Follows GitHub: closed when missing from the open issues, reopened when it shows up again. */
+    public function markOpen(bool $open): void
+    {
+        $this->closedAt = $open ? null : ($this->closedAt ?? new \DateTimeImmutable());
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closedAt instanceof \DateTimeImmutable;
+    }
+
+    public function getClosedAt(): ?\DateTimeImmutable
+    {
+        return $this->closedAt;
     }
 
     public function rename(string $title): void

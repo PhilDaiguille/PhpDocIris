@@ -16,7 +16,8 @@
                         <td class="text-sm">{{ project.sourceLanguage }} → {{ project.targetLanguage }}</td>
                         <td>{% if project.issueLabel %}<span class="badge bg-php-light">{{ project.issueLabel }}</span>{% else %}<span class="text-xs">toutes</span>{% endif %}</td>
                         <td class="text-right">
-                            <form method="post" action="{{ path('app_project_import', {id: project.id}) }}">
+                            <a href="{{ path('app_glossary', {id: project.id}) }}" class="btn btn-secondary">{{ ux_icon('lucide:book-a', {class: 'size-4', 'aria-hidden': 'true'}) }} Glossaire</a>
+                            <form method="post" action="{{ path('app_project_import', {id: project.id}) }}" class="inline">
                                 <input type="hidden" name="_token" value="{{ csrf_token('project-import') }}">
                                 <button class="btn btn-primary">{{ ux_icon('lucide:download', {class: 'size-4', 'aria-hidden': 'true'}) }} Importer les issues</button>
                             </form>

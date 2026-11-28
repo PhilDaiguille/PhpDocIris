@@ -27,9 +27,4 @@ final readonly class TranslationRequest
     {
         return null !== $this->previousTranslation;
     }
-
-    public function sourceHash(): SourceHash
-    {
-        return SourceHash::fromText($this->text);
-    }
 }

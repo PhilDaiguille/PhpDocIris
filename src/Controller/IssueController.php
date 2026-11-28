@@ -36,7 +36,7 @@ final class IssueController extends AbstractController
     public function index(EntityManagerInterface $entityManager, #[MapQueryParameter] ?IssueKind $kind = null): Response
     {
         $sections = [];
-        foreach ($entityManager->getRepository(SynchronizationIssue::class)->findBy([], ['detectedAt' => 'DESC']) as $issue) {
+        foreach ($entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null], ['detectedAt' => 'DESC']) as $issue) {
             $sections[$issue->getKind()->value][] = $issue;
         }
 

@@ -6,10 +6,12 @@ namespace App\Translation\Domain\Entity;
 
 use App\Repository\Domain\Entity\Project;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity]
 #[ORM\UniqueConstraint(columns: ['project_id', 'target_language', 'term'])]
+#[UniqueEntity(fields: ['project', 'targetLanguage', 'term'], message: 'Ce terme est déjà dans le glossaire.')]
 class GlossaryEntry
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]

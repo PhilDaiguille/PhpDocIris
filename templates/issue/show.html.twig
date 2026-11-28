@@ -3,7 +3,7 @@
 {% block title %}Issue {{ issue.reference }}{% endblock %}
 
 {% block body %}
-    <h1 class="flex flex-wrap items-center gap-3">{{ issue.manual ? issue.title : 'Issue #' ~ issue.githubNumber ~ ' — ' ~ issue.project.targetRepository }} <twig:StatusBadge :status="issue.status" /> <twig:IssueKindBadge :kind="issue.kind" /></h1>
+    <h1 class="flex flex-wrap items-center gap-3">{{ issue.manual ? issue.title : 'Issue #' ~ issue.githubNumber ~ ' — ' ~ issue.project.targetRepository }} <twig:StatusBadge :status="issue.status" /> <twig:IssueKindBadge :kind="issue.kind" />{% if issue.closed %} <span class="rounded-php bg-php-grey px-2 py-0.5 text-sm text-white">Fermée sur GitHub le {{ issue.closedAt|date('d/m/Y') }}</span>{% endif %}</h1>
     <p class="mb-6 px-2"><a href="{{ issue.url }}" target="_blank" rel="noopener noreferrer">{{ issue.title }}</a></p>
 
     {% if issue.hasActivePullRequest %}

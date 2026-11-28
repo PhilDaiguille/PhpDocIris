@@ -8,11 +8,6 @@ use App\Repository\Domain\Entity\Project;
 use App\Shared\Infrastructure\Security\User;
 use App\Synchronization\Domain\Entity\FileChangeType;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
-use App\Translation\Domain\Entity\Translation;
-use App\Translation\Domain\Entity\TranslationStatus;
-use App\Translation\Domain\ValueObject\LanguageCode;
-use App\Translation\Domain\ValueObject\TranslationRequest;
-use App\Translation\Domain\ValueObject\TranslationResult;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -113,28 +108,6 @@ final class UiTest extends WebTestCase
         self::assertSelectorTextContains('main', 'Rien à relire');
     }
 
-    public function testReviewerCanApproveAProposedTranslation(): void
-    {
-        $issue = $this->createIssue();
-        $translation = Translation::propose(
-            $issue->getProject(),
-            'reference/strings/functions/strlen.xml',
-            new TranslationRequest('Hello', new LanguageCode('en'), new LanguageCode('es')),
-            new TranslationResult('Hola', 'fake', 'fake'),
-        );
-        $this->em->persist($translation);
-        $this->em->flush();
-
-        $this->client->loginUser(new User('octocat'));
-
-        $component = $this->createLiveComponent('TranslationReview', ['translation' => $translation], $this->client)
-            ->actingAs(new User('octocat'));
-        $component->call('approve');
-
-        $this->em->clear();
-        self::assertSame(TranslationStatus::Approved, $this->em->find(Translation::class, $translation->getId())->getStatus());
-    }
-
     public function testAProjectCanBeAddedFromAGitHubIssuesLink(): void
     {
         $this->client->loginUser(new User('octocat'));
@@ -153,6 +126,41 @@ final class UiTest extends WebTestCase
 
         $this->client->followRedirect();
         self::assertSelectorExists('button:contains("Importer les issues")');
+    }
+
+    public function testGlossaryTermsCanBeAddedOnceAndRemoved(): void
+    {
+        $project = $this->createIssue()->getProject();
+        $this->client->loginUser(new User('octocat'));
+        $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
+
+        $this->client->submitForm('Ajouter', ['glossary_entry[term]' => ' callback ', 'glossary_entry[translation]' => 'retrollamada']);
+        self::assertResponseRedirects('/projects/'.$project->getId().'/glossary');
+        $glossary = self::getContainer()->get(\App\Translation\Domain\Repository\GlossaryRepositoryInterface::class);
+        self::assertSame(['callback' => 'retrollamada'], $glossary->glossaryFor($project, new \App\Translation\Domain\ValueObject\LanguageCode('es')), 'Sent to the model from now on.');
+
+        $this->client->followRedirect();
+        $this->client->submitForm('Ajouter', ['glossary_entry[term]' => 'callback', 'glossary_entry[translation]' => 'otra']);
+        self::assertSelectorTextContains('body', 'Ce terme est déjà dans le glossaire.');
+
+        $this->client->submitForm('Retirer');
+        self::assertResponseRedirects();
+        self::assertSame([], $glossary->glossaryFor($project, new \App\Translation\Domain\ValueObject\LanguageCode('es')));
+    }
+
+    public function testIssuesClosedOnGitHubAreHiddenFromTheList(): void
+    {
+        $issue = $this->createIssue();
+        $issue->markOpen(false);
+
+        $this->em->flush();
+        $this->client->loginUser(new User('octocat'));
+
+        $this->client->request('GET', '/issues');
+        self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
+
+        $this->client->request('GET', '/issues/'.$issue->getId());
+        self::assertSelectorTextContains('h1', 'Fermée sur GitHub');
     }
 
     public function testAnInvalidRepositoryLinkIsRejected(): void

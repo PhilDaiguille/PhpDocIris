@@ -35,6 +35,29 @@ final class ImportIssuesHandlerTest extends KernelTestCase
     /** @var list<string> */
     private array $auth = [];
 
+    public function testIssuesNoLongerOpenOnGitHubAreMarkedClosedAndReopenedWhenTheyComeBack(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $gone = new SynchronizationIssue($project, 1500, 'Closed meanwhile', 'https://github.com/php/doc-es/issues/1500');
+        $manual = new SynchronizationIssue($project, null, '[Sync EN] features/http-auth.xml', 'https://github.com/php/doc-en/blob/master/features/http-auth.xml');
+        $back = new SynchronizationIssue($project, 1647, 'Reopened', 'https://github.com/php/doc-es/issues/1647');
+        $back->markOpen(false);
+        array_map($em->persist(...), [$project, $gone, $manual, $back]);
+        $em->flush();
+
+        $tokens = new GitHubTokenContext();
+        $github = new GitHubClient($this->fakeGitHub(), $tokens);
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class));
+        $handler(new ImportIssues((int) $project->getId()));
+
+        $em->clear();
+        $repository = $em->getRepository(SynchronizationIssue::class);
+        self::assertTrue($repository->find($gone->getId())?->isClosed(), 'Missing from the open issues ⇒ closed on GitHub.');
+        self::assertFalse($repository->find($manual->getId())?->isClosed(), 'Manual work has no GitHub issue to follow.');
+        self::assertFalse($repository->find($back->getId())?->isClosed(), 'Open again on GitHub ⇒ open again here.');
+    }
+
     public function testItImportsSyncIssuesWithFilesAndLinkedPullRequestsWithoutDuplicates(): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);

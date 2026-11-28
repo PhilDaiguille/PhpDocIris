@@ -5,12 +5,11 @@
 {% block body %}
     <h1>Dashboard</h1>
 
-    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <twig:StatCard label="Issues" :value="stats.issues" icon="lucide:circle-dot" />
         <a href="{{ path('app_issue_index', {kind: 'new_file'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Nouveaux fichiers" :value="stats.newFiles" icon="lucide:file-plus" /></a>
         <a href="{{ path('app_issue_index', {kind: 'update'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Mises à jour" :value="stats.updates" icon="lucide:file-pen" /></a>
         <twig:StatCard label="À réviser" :value="stats.toReview" icon="lucide:eye" />
-        <twig:StatCard label="Traductions proposées" :value="stats.proposedTranslations" icon="lucide:languages" />
         <twig:StatCard label="PR créées" :value="stats.pullRequests" icon="lucide:git-pull-request" />
     </div>
 
