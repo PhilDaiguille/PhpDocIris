@@ -134,7 +134,7 @@ final class MarkupValidator
     }
 
     /** Share of English function words among the prose words (tags, entities and code removed). */
-    private function looksEnglish(string $text): bool
+    public function looksEnglish(string $text): bool
     {
         $prose = (string) preg_replace('#<('.self::IDENTIFIER_TAGS.')(?:\s[^>]*)?>.*?</\1>|<[^>]*>|&[\w.:-]+;#s', ' ', $text);
         $words = preg_split('/[^\p{L}]+/u', mb_strtolower($prose), -1, \PREG_SPLIT_NO_EMPTY) ?: [];

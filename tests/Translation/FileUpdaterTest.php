@@ -53,7 +53,7 @@ final class FileUpdaterTest extends TestCase
     {
         // Real php/doc-en change: return.type.true.83 added before the near-identical return.type.true.84.
         $dir = __DIR__.'/../fixtures/benchmark/language-snippets';
-        $result = $this->updater(static fn (TranslationRequest $r): string => $r->text)->update(
+        $result = $this->updater(static fn (TranslationRequest $r): string => str_replace('The return type is &true; now; previously, it was', 'El tipo de retorno es ahora &true;, anteriormente era', $r->text))->update(
             (string) file_get_contents("{$dir}/en-old.xml"),
             (string) file_get_contents("{$dir}/en-new.xml"),
             (string) file_get_contents("{$dir}/es.xml"),
@@ -68,6 +68,27 @@ final class FileUpdaterTest extends TestCase
         }
         self::assertSame([], $result->errors);
         self::assertStringContainsString('El tipo de retorno es ahora &true;', $result->content, 'Existing ES text kept');
+        self::assertStringNotContainsString('The return type is', $result->content, 'The added entity is translated, not copied in English');
+    }
+
+    public function testAnEntityTheTranslatorsAlreadyAddedIsNotAddedTwice(): void
+    {
+        // Real php/doc-fr file: return.type.true.83 already translated, EN-Revision still at the old sha.
+        $dir = __DIR__.'/../fixtures';
+        $fr = (string) file_get_contents("{$dir}/language-snippets.fr.ent");
+        $result = $this->updater(static fn (): string => self::fail('Nothing to translate'))->update(
+            (string) file_get_contents("{$dir}/benchmark/language-snippets/en-old.xml"),
+            (string) file_get_contents("{$dir}/benchmark/language-snippets/en-new.xml"),
+            $fr,
+            '27b2b09c099ef08e199022d4ddc3cd4c19c0fdb1',
+            new LanguageCode('en'),
+            new LanguageCode('fr'),
+            path: 'language-snippets.ent',
+        );
+
+        self::assertSame(1, substr_count($result->content, '<!ENTITY return.type.true.83 '));
+        self::assertSame(str_replace('c89ca8abb0d92a3ba4c2fb9720f61d47f07515d1', '27b2b09c099ef08e199022d4ddc3cd4c19c0fdb1', $fr), $result->content, 'Only EN-Revision moves');
+        self::assertSame([1, 1], [$result->regions, $result->appliedRegions]);
     }
 
     private function updater(callable $answer): FileUpdater

@@ -6,6 +6,7 @@ namespace App\Translation\Application\Service;
 
 use App\Synchronization\Domain\Service\RevisionHeaderParser;
 use App\Synchronization\Domain\Service\UpdateRegionFinder;
+use App\Synchronization\Domain\ValueObject\UpdateRegion;
 use App\Translation\Domain\Service\Indentation;
 use App\Translation\Domain\Service\MarkupValidator;
 use App\Translation\Domain\Service\TranslationEngineInterface;
@@ -61,13 +62,23 @@ final readonly class FileUpdater
             $progress && $progress($i, \count($regions));
             $label = \sprintf('Bloc %d (lignes %d-%d)', $i + 1, $region->esStart + 1, max($region->esStart + 1, $region->esEnd));
 
+            if ($this->alreadyDeclared($region, $translation)) {
+                // The translators already added these entities without moving EN-Revision: adding them again would duplicate them.
+                ++$applied;
+                continue;
+            }
             // Pure EN insertion (new section, changelog row…): nothing to keep, plain translation.
             $inserted = '' === trim($region->enOld) && '' === trim($region->esOld);
             if (!$inserted && trim($region->esOld) === trim($region->enOld)) {
                 // Never translated (code, example output…): take the new English as is, no model call.
-                $replacements[] = [$region, $region->enNew];
-                ++$applied;
-                continue;
+                // Unless the lines EN added are prose: around them only markup was identical (.ent rows, blank lines).
+                $addedLines = array_diff(explode("\n", $region->enNew), explode("\n", $region->enOld));
+                if (!$this->validator->looksEnglish(implode("\n", $addedLines))) {
+                    $replacements[] = [$region, $region->enNew];
+                    ++$applied;
+                    continue;
+                }
+                $inserted = true;
             }
             if ($inserted) {
                 // Like a new file: markup and indentation copied from EN, only the prose goes to the model.
@@ -123,6 +134,16 @@ final readonly class FileUpdater
         }
 
         return new FileUpdateResult($content, \count($regions), $applied, $errors, $engine, $model);
+    }
+
+    /** Every entity the EN change declares is already declared somewhere else in the translation. */
+    private function alreadyDeclared(UpdateRegion $region, string $translation): bool
+    {
+        $names = static fn (string $text): array => preg_match_all('/<!ENTITY\s+(?:%\s*)?([\w.:-]+)/', $text, $m) ? $m[1] : [];
+        $added = array_diff($names($region->enNew), $names($region->enOld));
+        $declared = $names($translation);
+
+        return [] !== $added && [] === array_diff($added, $declared);
     }
 
     /** EN-Revision only moves forward when every block was updated: a partial update must stay "outdated". */

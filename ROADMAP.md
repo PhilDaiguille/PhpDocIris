@@ -115,7 +115,7 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Messages Messenger en échec affichés, relançables (`/runs`).
 - [x] Fichiers `.ent` gérés. Moteur Argos abandonné : Ollama suffit et Argos ne garde pas le balisage. « Broken XML » reste à corriger à la main.
 - [x] Mode autonome configurable (mises à jour seulement).
-- [ ] Entité ajoutée dans un `.ent` existant : recopiée en anglais sans passer par le modèle (la ligne `<!ENTITY …` ressemble à du texte non traduit), à traduire à la main.
+- [x] Entité ajoutée dans un `.ent` existant : traduite par le modèle (plus recopiée en anglais) ; déjà déclarée par les traducteurs ⇒ pas de doublon, seule l'`EN-Revision` avance.
 - [ ] Nouveaux fichiers `.ent` : la traduction ligne par ligne d'un fichier d'entités n'a pas été essayée sur un vrai cas.
 - [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
 
