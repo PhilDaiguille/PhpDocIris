@@ -17,6 +17,7 @@ use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /** Processing history (one row per AI generation) and the async jobs that failed for good. */
 #[Route('/runs')]
@@ -43,6 +44,7 @@ final class RunController extends AbstractController
     }
 
     #[Route('/failed/{id}/{action}', name: 'app_run_failed', requirements: ['action' => 'retry|delete'], methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function failed(string $id, string $action, Request $request, MessageBusInterface $bus): \Symfony\Component\HttpFoundation\RedirectResponse
     {
         if (!$this->isCsrfTokenValid('failed-'.$id, $request->getPayload()->getString('_token'))) {

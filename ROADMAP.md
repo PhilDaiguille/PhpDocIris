@@ -106,7 +106,8 @@ _Dernière mise à jour : 2026-11-28._
   - HSTS via Caddy ;
   - déconnexion protégée par CSRF ;
   - `compose.prod.yaml` refuse de démarrer sans `APP_SECRET`, `POSTGRES_PASSWORD`, `CADDY_MERCURE_JWT_SECRET` et `SYMFONY_TRUSTED_HOSTS` ;
-  - `SYMFONY_TRUSTED_PROXIES` à renseigner derrière Traefik/Coolify.
+  - `SYMFONY_TRUSTED_PROXIES` à renseigner derrière Traefik/Coolify ;
+  - rôle admin (`ADMIN_GITHUB_LOGINS`) : projets, glossaire, mode autonome, tâches en échec ; les relecteurs synchronisent, génèrent, valident et publient.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
       `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama + `database-backup`.
 - [ ] Ajouter `php/doc-fr` sur le site (le flux est testé de bout en bout, `TRADUCTIONS.txt` est importé) et faire une première PR réelle.

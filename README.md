@@ -19,7 +19,8 @@ docker compose exec php bin/console app:project:init
 
 Open `https://localhost` and sign in with GitHub. You need a GitHub OAuth app (callback
 `https://localhost/connect/github/check`) with `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` in `.env.local`,
-and your login in `ALLOWED_GITHUB_LOGINS`.
+and your login in `ALLOWED_GITHUB_LOGINS` (reviewers) or `ADMIN_GITHUB_LOGINS` (also manage projects, glossary,
+autonomous mode and failed jobs).
 
 ## Docs
 

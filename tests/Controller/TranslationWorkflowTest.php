@@ -61,7 +61,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         // 1. Generate
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
@@ -136,7 +136,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         self::assertSelectorTextContains('h1', 'Nouveau fichier');
@@ -168,7 +168,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton("Générer avec l'IA")->form());
@@ -202,7 +202,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist(new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es'));
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         // 1. Pick the file in the revcheck list
         $crawler = $client->request('GET', '/projects');
@@ -256,7 +256,7 @@ final class TranslationWorkflowTest extends WebTestCase
             $em->persist($entity);
         }
         $em->flush();
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton('Créer la PR')->form());
@@ -290,7 +290,7 @@ final class TranslationWorkflowTest extends WebTestCase
             $em->persist($entity);
         }
         $em->flush();
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton('Créer la PR')->form());
@@ -322,7 +322,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton("Générer avec l'IA")->form());
@@ -361,7 +361,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton("Générer avec l'IA")->form());
@@ -381,7 +381,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($project);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/projects');
         $client->submit($crawler->selectButton('Traiter ce fichier')->form(['path' => '../../etc/passwd.xml']));
@@ -404,7 +404,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
         $client->submit($crawler->selectButton('Créer la PR')->form());
@@ -426,7 +426,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($issue);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
 
@@ -463,7 +463,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $em->persist($pr);
         $em->flush();
 
-        $client->loginUser(new User('octocat'));
+        $client->loginUser(new User('octocat', admin: true));
 
         $crawler = $client->request('GET', '/issues/'.$issue->getId());
 

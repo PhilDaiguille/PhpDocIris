@@ -20,7 +20,7 @@
                             <td><code>{{ job.message }}</code></td>
                             <td class="text-sm">{{ job.error ?? '—' }}</td>
                             <td class="whitespace-nowrap">
-                                {% for action, label in {retry: 'Relancer', delete: 'Supprimer'} %}
+                                {% for action, label in is_granted('ROLE_ADMIN') ? {retry: 'Relancer', delete: 'Supprimer'} : {} %}
                                     <form method="post" action="{{ path('app_run_failed', {id: job.id, action: action}) }}" class="inline">
                                         <input type="hidden" name="_token" value="{{ csrf_token('failed-' ~ job.id) }}">
                                         <button type="submit" class="btn btn-secondary">{{ label }}</button>

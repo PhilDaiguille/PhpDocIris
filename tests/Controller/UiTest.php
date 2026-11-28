@@ -55,7 +55,7 @@ final class UiTest extends WebTestCase
     public function testDashboardShowsCountersAndRecentIssues(): void
     {
         $this->createIssue();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $this->client->request('GET', '/');
 
@@ -80,7 +80,7 @@ final class UiTest extends WebTestCase
             new ImportIssues((int) $issue->getProject()->getId()),
             [ErrorDetailsStamp::create(new \RuntimeException('API rate limit exceeded')), new RedeliveryStamp(0)], // what Messenger adds on failure
         ));
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/runs');
         self::assertResponseIsSuccessful();
@@ -97,7 +97,7 @@ final class UiTest extends WebTestCase
     public function testAutonomousModeIsToggledPerProject(): void
     {
         $project = $this->createIssue()->getProject();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/projects');
         $this->client->submit($crawler->selectButton('Mode autonome : désactivé')->form());
@@ -114,7 +114,7 @@ final class UiTest extends WebTestCase
             self::getContainer()->get('state_machine.synchronization_issue')->apply($issue, $t);
         }
         $this->em->flush();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
         self::assertAnySelectorTextContains('td', 'reference/strings/functions/strlen.xml');
@@ -132,7 +132,7 @@ final class UiTest extends WebTestCase
             self::getContainer()->get('state_machine.synchronization_issue')->apply($waiting, $t);
         }
         $this->em->flush();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $this->client->request('GET', '/review');
 
@@ -144,7 +144,7 @@ final class UiTest extends WebTestCase
     public function testReviewPageSaysWhenThereIsNothingToReview(): void
     {
         $this->createIssue(); // detected, not waiting for review
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $this->client->request('GET', '/review');
 
@@ -154,7 +154,7 @@ final class UiTest extends WebTestCase
 
     public function testAProjectCanBeAddedFromAGitHubIssuesLink(): void
     {
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/projects');
 
         $this->client->submitForm('Ajouter', [
@@ -175,7 +175,7 @@ final class UiTest extends WebTestCase
     public function testGlossaryTermsCanBeAddedOnceAndRemoved(): void
     {
         $project = $this->createIssue()->getProject();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
 
         $this->client->submitForm('Ajouter', ['glossary_entry[term]' => ' callback ', 'glossary_entry[translation]' => 'retrollamada']);
@@ -200,7 +200,7 @@ final class UiTest extends WebTestCase
         self::getContainer()->set('github.client', new MockHttpClient(static function (string $method, string $url) use (&$guide): MockResponse {
             return str_ends_with($url, '/diccionario.md') ? new MockResponse($guide) : new MockResponse('', ['http_code' => 404]);
         }));
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
 
         $this->client->submitForm('Synchroniser avec le dépôt');
@@ -237,7 +237,7 @@ final class UiTest extends WebTestCase
         $issue->markOpen(false);
 
         $this->em->flush();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $this->client->request('GET', '/issues');
         self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
@@ -252,7 +252,7 @@ final class UiTest extends WebTestCase
         $issue->setStatus('merged');
 
         $this->em->flush();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/issues');
         self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
@@ -268,7 +268,7 @@ final class UiTest extends WebTestCase
 
     public function testPagesSendSecurityHeadersAndTheImportmapCarriesTheCspNonce(): void
     {
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $crawler = $this->client->request('GET', '/review');
 
         $headers = $this->client->getResponse()->headers;
@@ -284,7 +284,7 @@ final class UiTest extends WebTestCase
 
     public function testLogoutNeedsTheCsrfTokenOfTheLink(): void
     {
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $crawler = $this->client->request('GET', '/review');
         $logout = $crawler->selectLink('Déconnexion')->link()->getUri();
         self::assertStringContainsString('_csrf_token=', $logout);
@@ -294,9 +294,42 @@ final class UiTest extends WebTestCase
         self::assertResponseIsSuccessful('Still logged in');
     }
 
+    public function testOnlyAdminsManageProjectsGlossaryAutonomousModeAndFailedJobs(): void
+    {
+        $project = $this->createIssue()->getProject();
+        $this->client->loginUser(new User('reviewer'));
+
+        $this->client->request('GET', '/projects');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('form[name="new_project"]');
+        self::assertSelectorNotExists('button[aria-pressed]');
+        self::assertSelectorExists('form[action$="/import"]', 'Everyone can still sync');
+
+        $this->client->request('GET', '/projects/'.$project->getId().'/glossary');
+        self::assertSelectorNotExists('form[name="glossary_entry"]');
+
+        foreach (['/projects/'.$project->getId().'/auto', '/runs/failed/1/delete'] as $url) {
+            $this->client->request('POST', $url);
+            self::assertResponseStatusCodeSame(403, $url);
+        }
+        $this->client->request('POST', '/projects', ['new_project' => ['targetRepository' => 'php/doc-fr', 'targetLanguage' => 'fr']]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(1, $this->em->getRepository(Project::class)->count([]));
+    }
+
+    public function testAdminsComeFromTheirOwnListAndCanLogInWithoutBeingAllowedTwice(): void
+    {
+        $provider = new \App\Shared\Infrastructure\Security\GitHubUserProvider(['reviewer'], [' OctoCat ']);
+
+        self::assertContains('ROLE_ADMIN', $provider->loadUserByIdentifier('octocat')->getRoles());
+        self::assertSame(['ROLE_USER'], $provider->loadUserByIdentifier('reviewer')->getRoles());
+        $this->expectException(\Symfony\Component\Security\Core\Exception\UserNotFoundException::class);
+        $provider->loadUserByIdentifier('stranger');
+    }
+
     public function testAnInvalidRepositoryLinkIsRejected(): void
     {
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/projects');
 
         $this->client->submitForm('Ajouter', ['new_project[targetRepository]' => 'https://gitlab.com/x', 'new_project[targetLanguage]' => 'fr']);
@@ -321,7 +354,7 @@ final class UiTest extends WebTestCase
             ]]]]),
             default => new JsonMockResponse([['number' => 1657, 'title' => 'Renamed on GitHub', 'html_url' => 'https://github.com/php/doc-es/issues/1657', 'body' => '']]),
         }, 'https://api.github.com'));
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/issues');
 
         $this->client->submitForm('Synchroniser avec GitHub');
@@ -351,7 +384,7 @@ final class UiTest extends WebTestCase
         self::getContainer()->set('github.client', new MockHttpClient(static fn (string $method, string $url): MockResponse => new MockResponse(
             str_contains($url, '/aaaaaaa/') ? "<varname>AUTH_TYPE</varname> set to the user name\n" : "<varname>AUTH_TYPE</varname> set to the username\n",
         )));
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
         self::assertAnySelectorTextContains('td', '+1 -1');
@@ -372,7 +405,7 @@ final class UiTest extends WebTestCase
         $this->em->persist($new);
         $this->em->flush();
 
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $this->client->request('GET', '/issues');
         self::assertAnySelectorTextContains('h2', 'Nouveaux fichiers à traduire (1)');
@@ -392,7 +425,7 @@ final class UiTest extends WebTestCase
     public function testExternalLinksOpenInANewTab(): void
     {
         $issue = $this->createIssue();
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
 
         $crawler = $this->client->request('GET', '/issues/'.$issue->getId());
 
@@ -407,7 +440,7 @@ final class UiTest extends WebTestCase
 
     public function testSyncWithoutProjectSaysSo(): void
     {
-        $this->client->loginUser(new User('octocat'));
+        $this->client->loginUser(new User('octocat', admin: true));
         $this->client->request('GET', '/issues');
 
         $this->client->submitForm('Synchroniser avec GitHub');

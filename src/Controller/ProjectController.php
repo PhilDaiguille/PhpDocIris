@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[Route('/projects')]
@@ -26,6 +27,9 @@ final class ProjectController extends AbstractController
     public function index(Request $request, EntityManagerInterface $entityManager, ValidatorInterface $validator, RevcheckClient $revcheck): Response
     {
         $form = $this->createForm(NewProjectType::class, new NewProjectInput());
+        if ($request->isMethod('POST')) {
+            $this->denyAccessUnlessGranted('ROLE_ADMIN'); // before the form touches the submitted data
+        }
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -94,6 +98,7 @@ final class ProjectController extends AbstractController
     }
 
     #[Route('/{id}/auto', name: 'app_project_auto', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function toggleAutoGenerate(Project $project, Request $request, EntityManagerInterface $entityManager): \Symfony\Component\HttpFoundation\RedirectResponse
     {
         if (!$this->isCsrfTokenValid('project-auto', $request->getPayload()->getString('_token'))) {

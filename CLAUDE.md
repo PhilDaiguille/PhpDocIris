@@ -84,6 +84,8 @@ vendor/bin/twig-cs-fixer lint templates/             # vincentlanglet/twig-cs-fi
 Tests need the `app_test` DB: `bin/console doctrine:database:create --env=test && bin/console doctrine:migrations:migrate -n --env=test`.
 Login: create a GitHub OAuth app (callback `https://localhost/connect/github/check`), set
 `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` and `ALLOWED_GITHUB_LOGINS` (comma-separated; empty = nobody).
+`ADMIN_GITHUB_LOGINS` ⇒ `ROLE_ADMIN` (implies allowed): add projects, glossary entries, autonomous mode, failed jobs (`#[IsGranted]` +
+`is_granted()` in templates). Everyone allowed can sync, generate, review, approve and publish. Roles are recomputed each request: a changed list logs the user out.
 
 ## Skills (`.claude/skills/`)
 - `symfony-ddd-module` — add or extend a bounded context.

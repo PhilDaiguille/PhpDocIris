@@ -27,7 +27,7 @@
                             <td>{{ entry.term }}</td>
                             <td>{{ entry.translation }}</td>
                             <td class="text-right">
-                                {% if entry.source %}
+                                {% if entry.source or not is_granted('ROLE_ADMIN') %}
                                     <span class="text-sm" title="Synchronisé : à modifier dans le dépôt">{{ entry.source }}</span>
                                 {% else %}
                                     <form method="post" action="{{ path('app_glossary_delete', {id: project.id, entry: entry.id}) }}">
@@ -45,6 +45,7 @@
         </div>
     {% endfor %}
 
+    {% if is_granted('ROLE_ADMIN') %}
     <section class="panel max-w-xl">
         <h2 class="mb-0 border-0 bg-transparent">Ajouter une entrée</h2>
         <div class="panel-body">
@@ -62,4 +63,5 @@
             {{ form_end(form) }}
         </div>
     </section>
+    {% endif %}
 {% endblock %}

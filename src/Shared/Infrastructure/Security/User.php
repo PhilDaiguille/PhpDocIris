@@ -9,7 +9,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 /** GitHub-authenticated reviewer. Not persisted: identity lives on GitHub. */
 final readonly class User implements UserInterface
 {
-    public function __construct(public string $login)
+    public function __construct(public string $login, public bool $admin = false)
     {
     }
 
@@ -20,6 +20,6 @@ final readonly class User implements UserInterface
 
     public function getRoles(): array
     {
-        return ['ROLE_USER'];
+        return $this->admin ? ['ROLE_USER', 'ROLE_ADMIN'] : ['ROLE_USER'];
     }
 }

@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /** Project style rules: terms the model must translate one way, wordings flagged on proposals (see StyleGuide). */
@@ -26,6 +27,9 @@ final class GlossaryController extends AbstractController
     public function index(Project $project, Request $request, EntityManagerInterface $entityManager, ValidatorInterface $validator): Response
     {
         $form = $this->createForm(GlossaryEntryType::class, new GlossaryEntryInput());
+        if ($request->isMethod('POST')) {
+            $this->denyAccessUnlessGranted('ROLE_ADMIN'); // before the form touches the submitted data
+        }
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -67,6 +71,7 @@ final class GlossaryController extends AbstractController
     }
 
     #[Route('/{entry}/delete', name: 'app_glossary_delete', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function delete(Project $project, #[MapEntity(id: 'entry')] GlossaryEntry $entry, Request $request, EntityManagerInterface $entityManager): RedirectResponse
     {
         if (!$this->isCsrfTokenValid('glossary-delete', $request->getPayload()->getString('_token')) || $entry->getProject() !== $project) {
