@@ -62,10 +62,10 @@ _Dernière mise à jour : 2026-11-28._
 ## 🔴 Bloquant avant un vrai usage
 
 - [x] Se reconnecter pour accepter `public_repo` (jeton enregistré).
-- [ ] **Coffre de secrets prod** : `APP_RUNTIME_ENV=prod bin/console secrets:set GITHUB_TOKEN_ENCRYPTION_KEY --random=48`
-      (+ `GITHUB_CLIENT_SECRET`), clé de déchiffrement `config/secrets/prod/prod.decrypt.private.php` uniquement sur le VPS
-      (ou `SYMFONY_DECRYPTION_SECRET`).
-- [ ] **Première vraie PR** en brouillon, depuis l'interface : `features/http-auth.xml` (page Projets → fichier revcheck).
+- [x] **Coffre de secrets prod** : `GITHUB_TOKEN_ENCRYPTION_KEY` chiffrée dans `config/secrets/prod/`.
+- [ ] `GITHUB_CLIENT_SECRET` prod (app OAuth du domaine) : `APP_RUNTIME_ENV=prod bin/console secrets:set GITHUB_CLIENT_SECRET` ;
+      copier `config/secrets/prod/prod.decrypt.private.php` sur le VPS uniquement (ou `SYMFONY_DECRYPTION_SECRET`).
+- [x] **Première vraie PR** depuis l'interface : php/doc-es#1698 (`features/http-auth.xml`).
 - [x] **Éditer la proposition dans l'UI** (corriger un bloc avant de valider) : indispensable avec un modèle 1,7B.
 - [x] **Commiter** : repo public https://github.com/PhilDaiguille/PhpDocIris (historique neuf ; clé privée dev du vault non commitée, à régénérer par chaque dev).
 
@@ -88,7 +88,7 @@ _Dernière mise à jour : 2026-11-28._
 - [ ] Afficher les messages Messenger en échec (transport `failed`).
 - [ ] Cas non gérés : fichiers `.ent`, détection « Broken XML », moteur Argos.
 - [ ] Mode autonome configurable (générer automatiquement à la synchro, toujours avec validation humaine).
-- [ ] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
+- [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
 
 ---
 
