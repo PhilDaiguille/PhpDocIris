@@ -53,10 +53,11 @@ jobs:
         run: docker compose exec -T php bin/console -e test doctrine:database:create
       - name: Run migrations
         run: docker compose exec -T php bin/console -e test doctrine:migrations:migrate --no-interaction
-      - name: Run PHPUnit
-        run: docker compose exec -T php bin/phpunit
+      # before PHPUnit: the Lock store creates lock_keys on the fly during tests
       - name: Doctrine Schema Validator
         run: docker compose exec -T php bin/console -e test doctrine:schema:validate
+      - name: Run PHPUnit
+        run: docker compose exec -T php bin/phpunit
   quality:
     name: Code quality (PHP 8.5)
     runs-on: ubuntu-latest
