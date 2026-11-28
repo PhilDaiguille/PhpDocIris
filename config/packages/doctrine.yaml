@@ -45,6 +45,8 @@ when@test:
         dbal:
             # "TEST_TOKEN" is typically set by ParaTest
             dbname_suffix: '_test%env(default::TEST_TOKEN)%'
+            # lock is in-memory in test, so nothing declares the migrated lock_keys table: hide it from schema diffs
+            schema_filter: '~^(?!lock_keys$)~'
 
 when@prod:
     doctrine:
