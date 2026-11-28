@@ -27,6 +27,7 @@ autonomous mode and failed jobs).
 - [Roadmap and current state](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 - [Adding a translation (language)](docs/add-a-language.md)
+- [Deploying on a VPS](docs/deploy-vps.md) (pulls the image CI publishes on ghcr.io)
 - [Model benchmarks](docs/benchmarks/)
 - Architecture and rules for AI coding agents: [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md)
 - Docker setup (from the Symfony Docker template): [options](docs/options.md), [production](docs/production.md),

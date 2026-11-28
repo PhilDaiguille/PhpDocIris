@@ -1,14 +1,19 @@
 ---
 # Production environment override
 services:
+  # Built and pushed by CI (.github/workflows/ci.yaml, job "image"): the VPS only pulls it.
+  # Build locally instead with: docker compose -f compose.yaml -f compose.prod.yaml build
   php:
-    image: ${IMAGES_PREFIX:-}app-php-prod
+    image: ${PHP_IMAGE:-ghcr.io/phildaiguille/phpdociris:latest}
     build:
       context: .
       target: frankenphp_prod
     environment:
       # ":?" = compose refuses to start without them (no "!ChangeMe!" defaults in production)
       APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      # Prod secrets vault key (GITHUB_TOKEN_ENCRYPTION_KEY, GITHUB_CLIENT_SECRET…), never in the image:
+      # php -r 'echo base64_encode(include "config/secrets/prod/prod.decrypt.private.php");'
+      SYMFONY_DECRYPTION_SECRET: ${SYMFONY_DECRYPTION_SECRET:?set SYMFONY_DECRYPTION_SECRET}
       MERCURE_PUBLISHER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       MERCURE_SUBSCRIBER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       # HTTPS is enforced by Caddy; HSTS tells browsers to never try HTTP again (1 year).
@@ -17,11 +22,18 @@ services:
       SYMFONY_TRUSTED_HOSTS: ${SYMFONY_TRUSTED_HOSTS:?set SYMFONY_TRUSTED_HOSTS to a regex of the domain}
       # Behind another TLS proxy (Traefik, Coolify…): its IP/range, else the OAuth callback is built in http.
       SYMFONY_TRUSTED_PROXIES: ${SYMFONY_TRUSTED_PROXIES:-}
+      # The VPS .env only fills ${…} here: each value the app reads must be passed explicitly.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?set GITHUB_CLIENT_ID}
+      ALLOWED_GITHUB_LOGINS: ${ALLOWED_GITHUB_LOGINS:-}
+      ADMIN_GITHUB_LOGINS: ${ADMIN_GITHUB_LOGINS:?set ADMIN_GITHUB_LOGINS}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
 
   worker:
-    image: ${IMAGES_PREFIX:-}app-php-prod
+    image: ${PHP_IMAGE:-ghcr.io/phildaiguille/phpdociris:latest}
     environment:
       APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      SYMFONY_DECRYPTION_SECRET: ${SYMFONY_DECRYPTION_SECRET:?set SYMFONY_DECRYPTION_SECRET} # decrypts the reviewers' GitHub tokens
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-} # service token for the hourly sync (nothing scheduled runs without it)
 
   database:
     environment:
