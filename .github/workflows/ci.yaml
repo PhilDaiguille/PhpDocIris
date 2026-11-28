@@ -93,3 +93,19 @@ jobs:
           bin/console lint:container
           bin/console lint:twig templates/
           bin/console lint:yaml config/
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # comments on the leaking lines of a PR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # full history: leaks in any pushed commit, not only the last one
+          persist-credentials: false
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
