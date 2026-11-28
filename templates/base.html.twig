@@ -35,6 +35,7 @@
                     {route: 'app_project_index', label: 'Projets'},
                     {route: 'app_issue_index', label: 'Issues'},
                     {route: 'app_review', label: 'Revue'},
+                    {route: 'app_run_index', label: 'Historique'},
                 ] %}
                     {% set active = route == item.route or (item.route != 'app_dashboard' and route starts with item.route|replace({_index: ''})) %}
                     <a href="{{ path(item.route) }}"

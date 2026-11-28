@@ -6,14 +6,18 @@ namespace App\Tests\Controller;
 
 use App\Repository\Domain\Entity\Project;
 use App\Shared\Infrastructure\Security\User;
+use App\Synchronization\Application\Command\ImportIssues;
 use App\Synchronization\Domain\Entity\FileChangeType;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Translation\Domain\Entity\TranslationRun;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 final class UiTest extends WebTestCase
@@ -61,6 +65,31 @@ final class UiTest extends WebTestCase
         self::assertSelectorTextContains('h2', 'Où en est php/doc-es');
         self::assertAnySelectorTextContains('p', 'résumé indisponible');
         self::assertSelectorExists('img[src="https://doc.php.net/img-status-all.php"][alt]');
+    }
+
+    public function testHistoryListsRunsAndFailedJobsThatCanBeDropped(): void
+    {
+        $issue = $this->createIssue();
+        $run = new TranslationRun($issue, 'symfony_ai', 'qwen3:1.7b');
+        $run->fail('1 fichier(s) en échec');
+
+        $this->em->persist($run);
+        $this->em->flush();
+        self::getContainer()->get('messenger.transport.failed')->send(new Envelope(
+            new ImportIssues((int) $issue->getProject()->getId()),
+            [ErrorDetailsStamp::create(new \RuntimeException('API rate limit exceeded'))],
+        ));
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/runs');
+        self::assertResponseIsSuccessful();
+        self::assertAnySelectorTextContains('td', 'qwen3:1.7b');
+        self::assertAnySelectorTextContains('td', '1 fichier(s) en échec');
+        self::assertAnySelectorTextContains('td', 'API rate limit exceeded');
+
+        $this->client->submit($crawler->selectButton('Supprimer')->form());
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('main', 'Aucune tâche en échec');
     }
 
     public function testIssuePageListsFilesAndAppliesReviewTransitions(): void

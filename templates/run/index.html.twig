@@ -1,0 +1,58 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Historique{% endblock %}
+
+{% block body %}
+    <h1>Historique des traitements</h1>
+
+    <h2>Tâches en échec</h2>
+    {% if failed is empty %}
+        <p class="mb-8 px-2 text-sm">Aucune tâche en échec.</p>
+    {% else %}
+        <p class="mb-2 px-2 text-sm">Tâches abandonnées après 3 essais (transport <code>failed</code>).</p>
+        <div class="mb-8 overflow-x-auto">
+            <table>
+                <thead><tr><th scope="col">Tâche</th><th scope="col">Erreur</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                    {% for job in failed %}
+                        <tr>
+                            <td><code>{{ job.message }}</code></td>
+                            <td class="text-sm">{{ job.error ?? '—' }}</td>
+                            <td class="whitespace-nowrap">
+                                {% for action, label in {retry: 'Relancer', delete: 'Supprimer'} %}
+                                    <form method="post" action="{{ path('app_run_failed', {id: job.id, action: action}) }}" class="inline">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('failed-' ~ job.id) }}">
+                                        <button type="submit" class="btn btn-secondary">{{ label }}</button>
+                                    </form>
+                                {% endfor %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    <h2>Générations IA</h2>
+    {% if runs is empty %}
+        <p class="px-2 text-sm">Aucune génération pour l'instant.</p>
+    {% else %}
+        <div class="overflow-x-auto">
+            <table>
+                <thead><tr><th scope="col">Début</th><th scope="col">Issue</th><th scope="col">Moteur</th><th scope="col">Modèle</th><th scope="col">Durée</th><th scope="col">Résultat</th></tr></thead>
+                <tbody>
+                    {% for run in runs %}
+                        <tr>
+                            <td class="whitespace-nowrap">{{ run.startedAt|date('d/m/Y H:i') }}</td>
+                            <td>{% if run.issue %}<a href="{{ path('app_issue_show', {id: run.issue.id}) }}">{{ run.issue.title }}</a>{% else %}—{% endif %}</td>
+                            <td>{{ run.engine }}</td>
+                            <td><code>{{ run.model }}</code></td>
+                            <td>{{ run.finishedAt ? (run.finishedAt.timestamp - run.startedAt.timestamp) ~ ' s' : 'en cours' }}</td>
+                            <td>{{ run.error ?? 'OK' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endblock %}
