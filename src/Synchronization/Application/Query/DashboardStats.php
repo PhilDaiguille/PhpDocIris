@@ -7,6 +7,8 @@ namespace App\Synchronization\Application\Query;
 use App\PullRequest\Domain\Entity\PullRequest;
 use App\Synchronization\Domain\Entity\IssueKind;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Translation\Domain\Entity\FileTranslationProposal;
+use App\Translation\Domain\Entity\ProposalStatus;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DashboardStats
@@ -32,5 +34,21 @@ final readonly class DashboardStats
             'toReview' => $issues->count(['status' => 'review_required', 'closedAt' => null]),
             'pullRequests' => $this->entityManager->getRepository(PullRequest::class)->count([]),
         ];
+    }
+
+    /**
+     * Approved proposals per model and how many a reviewer had to correct by hand: the real-world score of a model.
+     *
+     * @return list<array{model: string, approved: int, edited: int}>
+     */
+    public function modelQuality(): array
+    {
+        $rows = $this->entityManager->createQuery(\sprintf(
+            'SELECT p.model AS model, COUNT(p.id) AS approved, SUM(CASE WHEN p.proposedContent <> p.generatedContent THEN 1 ELSE 0 END) AS edited
+             FROM %s p WHERE p.status = :approved AND p.generatedContent IS NOT NULL GROUP BY p.model ORDER BY approved DESC',
+            FileTranslationProposal::class,
+        ))->setParameter('approved', ProposalStatus::Approved)->getArrayResult();
+
+        return array_map(static fn (array $r): array => ['model' => (string) $r['model'], 'approved' => (int) $r['approved'], 'edited' => (int) $r['edited']], $rows);
     }
 }

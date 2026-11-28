@@ -26,6 +26,7 @@ final class DashboardController extends AbstractController
 
         return $this->render('dashboard/index.html.twig', [
             'stats' => $stats(),
+            'modelQuality' => $stats->modelQuality(),
             'recentIssues' => $entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null], ['detectedAt' => 'DESC'], 5),
             'statusImageUrl' => RevcheckClient::STATUS_IMAGE_URL,
             'summaries' => array_map(

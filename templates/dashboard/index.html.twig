@@ -13,6 +13,25 @@
         <twig:StatCard label="PR créées" :value="stats.pullRequests" icon="lucide:git-pull-request" />
     </div>
 
+    {% if modelQuality is not empty %}
+        <h2>Qualité des modèles</h2>
+        <div class="mb-8 overflow-x-auto">
+            <table>
+                <thead><tr><th scope="col">Modèle</th><th scope="col">Propositions validées</th><th scope="col">Corrigées à la main</th><th scope="col">% corrigées</th></tr></thead>
+                <tbody>
+                    {% for row in modelQuality %}
+                        <tr>
+                            <td><code>{{ row.model }}</code></td>
+                            <td class="font-semibold">{{ row.approved }}</td>
+                            <td>{{ row.edited }}</td>
+                            <td>{{ (100 * row.edited / row.approved)|round }} %</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
     {% for summary in summaries %}
         {% set lang = summary.project.targetLanguage %}
         <h2>Où en est {{ summary.project.targetRepository }} <span class="font-normal">({{ lang|language_name('fr') }})</span></h2>

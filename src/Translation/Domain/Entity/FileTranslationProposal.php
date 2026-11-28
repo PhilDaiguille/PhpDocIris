@@ -28,6 +28,10 @@ class FileTranslationProposal
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $sourceContent = null;
 
+    /** Untouched engine output, to measure how often reviewers have to correct a model. */
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $generatedContent = null;
+
     #[ORM\Column(options: ['default' => 0])]
     private int $regionsTotal = 0;
 
@@ -86,6 +90,7 @@ class FileTranslationProposal
     {
         $this->status = ProposalStatus::Ready;
         $this->proposedContent = $result->content;
+        $this->generatedContent = $result->content;
         $this->regionsTotal = $result->regions;
         $this->regionsDone = $result->regions;
         $this->regionsApplied = $result->appliedRegions;
@@ -126,6 +131,11 @@ class FileTranslationProposal
         if (\in_array($this->status, [ProposalStatus::Ready, ProposalStatus::Approved], true)) {
             $this->status = ProposalStatus::Rejected;
         }
+    }
+
+    public function isEditedByReviewer(): bool
+    {
+        return null !== $this->generatedContent && $this->generatedContent !== $this->proposedContent;
     }
 
     public function hasChanges(): bool

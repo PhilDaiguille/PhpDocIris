@@ -109,6 +109,12 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertSame('octocat:sync/es-1647', $pullRequest['head']);
         self::assertSame('master', $pullRequest['base']);
         self::assertStringStartsWith('Closes #1647', $pullRequest['body']);
+
+        // 4. The hand correction counts against the model
+        self::assertTrue($em->find(FileTranslationProposal::class, $proposal->getId())->isEditedByReviewer());
+        $client->request('GET', '/');
+        self::assertSelectorTextContains('main', 'Qualité des modèles');
+        self::assertAnySelectorTextContains('tr', '1 1 100 %');
     }
 
     public function testANewFileIsTranslatedWithTheConnectedReviewerAsMaintainer(): void
