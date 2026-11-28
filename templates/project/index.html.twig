@@ -22,6 +22,10 @@
                 <span class="text-sm">depuis <span class="font-mono">{{ project.sourceRepository }}</span> · {{ project.sourceLanguage }} → {{ project.targetLanguage }}</span>
                 {% if project.issueLabel %}<span class="badge bg-white">{{ project.issueLabel }}</span>{% else %}<span class="text-xs">toutes les issues</span>{% endif %}
                 <div class="ml-auto flex items-center gap-2">
+                    <form method="post" action="{{ path('app_project_auto', {id: project.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('project-auto') }}">
+                        <button class="btn btn-secondary" aria-pressed="{{ project.autoGenerate ? 'true' : 'false' }}" title="Générer automatiquement les mises à jour à chaque synchro (jamais publiées sans validation)">{{ ux_icon(project.autoGenerate ? 'lucide:bot' : 'lucide:bot-off', {class: 'size-4', 'aria-hidden': 'true'}) }} Mode autonome : {{ project.autoGenerate ? 'activé' : 'désactivé' }}</button>
+                    </form>
                     <a href="{{ path('app_glossary', {id: project.id}) }}" class="btn btn-secondary">{{ ux_icon('lucide:book-a', {class: 'size-4', 'aria-hidden': 'true'}) }} Glossaire</a>
                     <form method="post" action="{{ path('app_project_import', {id: project.id}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('project-import') }}">

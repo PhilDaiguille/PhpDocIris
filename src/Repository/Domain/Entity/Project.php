@@ -25,6 +25,10 @@ class Project
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $lastSyncError = null;
 
+    /** Generate AI updates at each sync for new "update" issues (a human still approves every PR). */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $autoGenerate = false;
+
     public function __construct(
         #[ORM\Column(length: 100)]
         #[Assert\NotBlank]
@@ -107,5 +111,15 @@ class Project
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function isAutoGenerate(): bool
+    {
+        return $this->autoGenerate;
+    }
+
+    public function setAutoGenerate(bool $autoGenerate): void
+    {
+        $this->autoGenerate = $autoGenerate;
     }
 }

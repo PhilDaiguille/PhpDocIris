@@ -92,4 +92,19 @@ final class ProjectController extends AbstractController
 
         return $this->redirectToRoute('app_issue_index');
     }
+
+    #[Route('/{id}/auto', name: 'app_project_auto', methods: ['POST'])]
+    public function toggleAutoGenerate(Project $project, Request $request, EntityManagerInterface $entityManager): \Symfony\Component\HttpFoundation\RedirectResponse
+    {
+        if (!$this->isCsrfTokenValid('project-auto', $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+        $project->setAutoGenerate(!$project->isAutoGenerate());
+        $entityManager->flush();
+        $this->addFlash('success', $project->isAutoGenerate()
+            ? 'Mode autonome activé : les mises à jour seront générées à chaque synchro (validation humaine toujours requise).'
+            : 'Mode autonome désactivé.');
+
+        return $this->redirectToRoute('app_project_index');
+    }
 }

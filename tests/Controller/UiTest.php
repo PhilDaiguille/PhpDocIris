@@ -92,6 +92,19 @@ final class UiTest extends WebTestCase
         self::assertSelectorTextContains('main', 'Aucune tâche en échec');
     }
 
+    public function testAutonomousModeIsToggledPerProject(): void
+    {
+        $project = $this->createIssue()->getProject();
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/projects');
+        $this->client->submit($crawler->selectButton('Mode autonome : désactivé')->form());
+        $this->client->followRedirect();
+
+        self::assertSelectorExists('button[aria-pressed="true"]');
+        self::assertTrue($this->em->find(Project::class, $project->getId())->isAutoGenerate());
+    }
+
     public function testIssuePageListsFilesAndAppliesReviewTransitions(): void
     {
         $issue = $this->createIssue();
