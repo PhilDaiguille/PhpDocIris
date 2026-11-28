@@ -59,7 +59,7 @@ final class MarkupValidatorTest extends TestCase
         $validator = new MarkupValidator();
 
         self::assertSame(["structure différente de l'EN (EN : example | traduction : simpara), la CI de la traduction la refusera"], $validator->compareStructure($en, $es));
-        self::assertSame([], $validator->compareStructure($en, str_replace(" <simpara>Fin.", " <example><title>Dos</title></example>\n <simpara>Fin.", $es)));
+        self::assertSame([], $validator->compareStructure($en, str_replace(' <simpara>Fin.', " <example><title>Dos</title></example>\n <simpara>Fin.", $es)));
         self::assertSame([], $validator->compareStructure($en, '<sect1>'), 'Unparsable: left to validateDocument()');
     }
 
