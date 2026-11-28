@@ -18,6 +18,7 @@ use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 
 final class UiTest extends WebTestCase
@@ -77,7 +78,7 @@ final class UiTest extends WebTestCase
         $this->em->flush();
         self::getContainer()->get('messenger.transport.failed')->send(new Envelope(
             new ImportIssues((int) $issue->getProject()->getId()),
-            [ErrorDetailsStamp::create(new \RuntimeException('API rate limit exceeded'))],
+            [ErrorDetailsStamp::create(new \RuntimeException('API rate limit exceeded')), new RedeliveryStamp(0)], // what Messenger adds on failure
         ));
         $this->client->loginUser(new User('octocat'));
 
@@ -86,6 +87,7 @@ final class UiTest extends WebTestCase
         self::assertAnySelectorTextContains('td', 'qwen3:1.7b');
         self::assertAnySelectorTextContains('td', '1 fichier(s) en échec');
         self::assertAnySelectorTextContains('td', 'API rate limit exceeded');
+        self::assertAnySelectorTextContains('td', date('d/m/Y'));
 
         $this->client->submit($crawler->selectButton('Supprimer')->form());
         $this->client->followRedirect();

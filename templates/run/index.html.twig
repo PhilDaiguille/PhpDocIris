@@ -9,13 +9,14 @@
     {% if failed is empty %}
         <p class="mb-8 px-2 text-sm">Aucune tâche en échec.</p>
     {% else %}
-        <p class="mb-2 px-2 text-sm">Tâches abandonnées après 3 essais (transport <code>failed</code>).</p>
+        <p class="mb-2 px-2 text-sm">Tâches de fond qui ont échoué pour de bon (transport <code>failed</code>) : relance-les une fois la cause réglée, ou supprime-les.</p>
         <div class="mb-8 overflow-x-auto">
             <table>
-                <thead><tr><th scope="col">Tâche</th><th scope="col">Erreur</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th scope="col">Date</th><th scope="col">Tâche</th><th scope="col">Erreur</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     {% for job in failed %}
                         <tr>
+                            <td class="whitespace-nowrap">{{ job.failedAt ? job.failedAt|date('d/m/Y H:i') : '—' }}</td>
                             <td><code>{{ job.message }}</code></td>
                             <td class="text-sm">{{ job.error ?? '—' }}</td>
                             <td class="whitespace-nowrap">

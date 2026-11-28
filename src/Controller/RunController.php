@@ -13,6 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -36,6 +37,7 @@ final class RunController extends AbstractController
                 'id' => $e->last(TransportMessageIdStamp::class)?->getId(),
                 'message' => new \ReflectionClass($e->getMessage())->getShortName(),
                 'error' => $e->last(ErrorDetailsStamp::class)?->getExceptionMessage(),
+                'failedAt' => $e->last(RedeliveryStamp::class)?->getRedeliveredAt(),
             ], iterator_to_array($this->failed->all(50), false)),
         ]);
     }
