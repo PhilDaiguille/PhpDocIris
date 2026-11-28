@@ -25,7 +25,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 final class TranslationWorkflowTest extends WebTestCase
 {
-    private const string EN_OLD = "<?xml version=\"1.0\"?>\n<sect1>\n <simpara>\n  <varname>AUTH_TYPE</varname> set to the user name.\n </simpara>\n</sect1>\n";
+    private const string EN_OLD = "<?xml version=\"1.0\"?>\n<sect1>\n <simpara>\n  <varname>AUTH_TYPE</varname> holds the user name.\n </simpara>\n</sect1>\n";
 
     private const string ES = "<?xml version=\"1.0\"?>\n<!-- EN-Revision: aaaaaaa Maintainer: PhilDaiguille Status: ready -->\n<sect1>\n <simpara>\n  <varname>AUTH_TYPE</varname> contiene el nombre de usuario.\n </simpara>\n</sect1>\n";
 
@@ -65,11 +65,18 @@ final class TranslationWorkflowTest extends WebTestCase
         $proposal = $em->getRepository(FileTranslationProposal::class)->findOneBy([]);
         self::assertSame(ProposalStatus::Ready, $proposal->getStatus());
         self::assertSame([], $proposal->getErrors());
-        self::assertStringContainsString('[es]   <varname>AUTH_TYPE</varname> set to the username.', (string) $proposal->getProposedContent());
+        self::assertStringContainsString('[es]   <varname>AUTH_TYPE</varname> holds the username.', (string) $proposal->getProposedContent());
         self::assertStringContainsString('EN-Revision: bbbbbbb', (string) $proposal->getProposedContent());
         self::assertSame('review_required', $em->find(SynchronizationIssue::class, $issue->getId())->getStatus());
         self::assertSelectorTextContains('section[data-live-name-value="IssueUpdatePanel"]', '1/1 bloc(s) mis à jour');
         self::assertAnySelectorTextContains('td', 'EN-Revision: bbbbbbb');
+
+        // 1b. Hand correction (browser sends CRLF)
+        $edited = str_replace('[es]   <varname>AUTH_TYPE</varname>', '[es] corregido <varname>AUTH_TYPE</varname>', (string) $proposal->getProposedContent());
+        $client->submit($crawler->selectButton('Enregistrer la correction')->form(), ['content' => str_replace("\n", "\r\n", $edited)]);
+        $crawler = $client->followRedirect();
+        $em->clear();
+        self::assertSame($edited, $em->find(FileTranslationProposal::class, $proposal->getId())->getProposedContent());
 
         // 2. Human approval
         $client->submit($crawler->selectButton('Valider la proposition')->form());
@@ -94,6 +101,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $tree = $this->call('POST', '/repos/octocat/doc-es/git/trees');
         self::assertSame('features/http-auth.xml', $tree['tree'][0]['path']);
         self::assertStringContainsString('EN-Revision: bbbbbbb', $tree['tree'][0]['content']);
+        self::assertStringContainsString('[es] corregido <varname>AUTH_TYPE</varname>', $tree['tree'][0]['content'], 'The hand correction is what gets published');
         $pullRequest = $this->call('POST', '/repos/php/doc-es/pulls');
         self::assertTrue($pullRequest['draft'], 'Draft is checked by default');
         self::assertSame('octocat:sync/es-1647', $pullRequest['head']);
@@ -131,6 +139,41 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertStringContainsString('echo strlen($s);', (string) $proposal->getProposedContent());
         self::assertSelectorTextContains('section[data-live-name-value="IssueUpdatePanel"]', 'ORIGINAL EN → TRADUCTION PROPOSÉE (nouveau fichier)');
         self::assertSelectorTextContains('section[data-live-name-value="IssueUpdatePanel"]', '1/1 bloc(s) traduit(s)');
+    }
+
+    public function testABrokenHandEditIsKeptButCannotBeApproved(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        self::getContainer()->set('github.client', $this->fakeGitHub());
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es');
+        $issue = new SynchronizationIssue($project, 1647, '[Sync EN] http-auth', 'https://github.com/php/doc-es/issues/1647');
+        $issue->addFileChange('features/http-auth.xml', FileChangeType::Modified)
+            ->recordRevisionCheck(new RevisionCheck(FileRevisionStatus::Outdated, 'aaaaaaa', 'bbbbbbb', 'PhilDaiguille', 1, 1));
+        $em->persist($project);
+        $em->persist($issue);
+        $em->flush();
+
+        $client->loginUser(new User('octocat'));
+
+        $crawler = $client->request('GET', '/issues/'.$issue->getId());
+        $client->submit($crawler->selectButton("Générer avec l'IA")->form());
+        $crawler = $client->followRedirect();
+
+        $client->submit($crawler->selectButton('Enregistrer la correction')->form(), ['content' => "<sect1>\n <simpara>oops</sect1>\n"]);
+        $crawler = $client->followRedirect();
+        self::assertSelectorTextContains('body', 'le XML est invalide');
+
+        $client->submit($crawler->selectButton('Valider la proposition')->form());
+        $client->followRedirect();
+
+        $em->clear();
+        $proposal = $em->getRepository(FileTranslationProposal::class)->findOneBy([]);
+        self::assertSame("<sect1>\n <simpara>oops</sect1>\n", $proposal->getProposedContent(), 'The reviewer text is never lost');
+        self::assertNotSame([], $proposal->getErrors());
+        self::assertSame(ProposalStatus::Ready, $proposal->getStatus());
+        self::assertSame('review_required', $em->find(SynchronizationIssue::class, $issue->getId())->getStatus());
     }
 
     public function testAnOutdatedRevcheckFileWithoutIssueGoesToADraftPullRequest(): void

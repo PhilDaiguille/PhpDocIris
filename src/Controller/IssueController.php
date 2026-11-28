@@ -15,6 +15,9 @@ use App\Synchronization\Domain\Entity\FileChange;
 use App\Synchronization\Domain\Entity\IssueKind;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Translation\Application\Service\IssueUpdateStarter;
+use App\Translation\Domain\Entity\FileTranslationProposal;
+use App\Translation\Domain\Entity\ProposalStatus;
+use App\Translation\Domain\Service\MarkupValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -139,6 +142,36 @@ final class IssueController extends AbstractController
         $bus->dispatch(new PublishIssuePullRequest((int) $pullRequest->getId(), $this->getUser()?->getUserIdentifier(), $request->getPayload()->getBoolean('draft')));
 
         $this->addFlash('success', 'Création de la PR lancée.');
+
+        return $this->redirectToRoute('app_issue_show', ['id' => $issue->getId()]);
+    }
+
+    /** The reviewer fixes the AI translation by hand before approving it. */
+    #[Route('/{id}/proposals/{proposalId}/edit', name: 'app_issue_proposal_edit', methods: ['POST'])]
+    public function editProposal(
+        SynchronizationIssue $issue,
+        #[MapEntity(id: 'proposalId')] FileTranslationProposal $proposal,
+        Request $request,
+        MarkupValidator $validator,
+        EntityManagerInterface $entityManager,
+    ): \Symfony\Component\HttpFoundation\RedirectResponse {
+        $this->assertCsrf('proposal-edit', $request);
+        if ($proposal->getFile()->getIssue() !== $issue) {
+            throw $this->createNotFoundException();
+        }
+
+        if ('review_required' !== $issue->getStatus() || ProposalStatus::Ready !== $proposal->getStatus()) {
+            $this->addFlash('error', 'La proposition ne peut plus être modifiée.');
+
+            return $this->redirectToRoute('app_issue_show', ['id' => $issue->getId()]);
+        }
+
+        $content = str_replace("\r\n", "\n", $request->getPayload()->getString('content'));
+        $errors = str_ends_with($proposal->getFile()->getPath(), '.xml') ? $validator->validateDocument($content) : [];
+        $proposal->edit($content, $errors); // always saved: the reviewer's work is never lost
+        $entityManager->flush();
+
+        $this->addFlash([] === $errors ? 'success' : 'error', [] === $errors ? 'Traduction modifiée.' : 'Enregistré, mais le XML est invalide : corrige-le avant de valider.');
 
         return $this->redirectToRoute('app_issue_show', ['id' => $issue->getId()]);
     }

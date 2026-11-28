@@ -101,6 +101,19 @@ class FileTranslationProposal
         $this->finishedAt = new \DateTimeImmutable();
     }
 
+    /**
+     * Reviewer's hand correction: the AI warnings no longer apply, the validation of the new text does.
+     *
+     * @param list<string> $errors
+     */
+    public function edit(string $content, array $errors): void
+    {
+        if (ProposalStatus::Ready === $this->status) {
+            $this->proposedContent = $content;
+            $this->errors = $errors;
+        }
+    }
+
     public function approve(): void
     {
         if (ProposalStatus::Ready === $this->status) {

@@ -66,7 +66,7 @@ _Dernière mise à jour : 2026-11-28._
       (+ `GITHUB_CLIENT_SECRET`), clé de déchiffrement `config/secrets/prod/prod.decrypt.private.php` uniquement sur le VPS
       (ou `SYMFONY_DECRYPTION_SECRET`).
 - [ ] **Première vraie PR** en brouillon, depuis l'interface : `features/http-auth.xml` (page Projets → fichier revcheck).
-- [ ] **Éditer la proposition dans l'UI** (corriger un bloc avant de valider) : indispensable avec un modèle 1,7B.
+- [x] **Éditer la proposition dans l'UI** (corriger un bloc avant de valider) : indispensable avec un modèle 1,7B.
 - [x] **Commiter** : repo public https://github.com/PhilDaiguille/PhpDocIris (historique neuf ; clé privée dev du vault non commitée, à régénérer par chaque dev).
 
 ## 🟠 Important
@@ -75,7 +75,7 @@ _Dernière mise à jour : 2026-11-28._
 - [ ] Suivi des issues fermées sur GitHub (l'état de nos PR est fait).
 - [ ] Écran de gestion du **glossaire** par projet (l'entité existe, pas d'UI).
 - [ ] Benchmark versionné (`app:ai:benchmark`) et essai de `qwen3:4b` si la RAM du VPS le permet.
-- [ ] CI : décommenter base de test + PHPUnit + `schema:validate` dans `.github/workflows/ci.yaml`.
+- [x] CI : décommenter base de test + PHPUnit + `schema:validate` dans `.github/workflows/ci.yaml`.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
       `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama.
 
