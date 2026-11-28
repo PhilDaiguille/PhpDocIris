@@ -82,8 +82,8 @@ _Dernière mise à jour : 2026-11-28._
 
 - [x] Se reconnecter pour accepter `public_repo` (jeton enregistré).
 - [x] **Coffre de secrets prod** : `GITHUB_TOKEN_ENCRYPTION_KEY` chiffrée dans `config/secrets/prod/`.
-- [ ] `GITHUB_CLIENT_SECRET` prod (app OAuth du domaine) : `APP_RUNTIME_ENV=prod bin/console secrets:set GITHUB_CLIENT_SECRET` ;
-      copier `config/secrets/prod/prod.decrypt.private.php` sur le VPS uniquement (ou `SYMFONY_DECRYPTION_SECRET`).
+- [ ] `GITHUB_CLIENT_SECRET` prod (app OAuth du domaine) et `GITHUB_TOKEN_ENCRYPTION_KEY` : en variables d'environnement
+      sur Coolify (elles passent avant le coffre), voir `docs/deploy-vps.md`.
 - [x] **Première vraie PR** depuis l'interface : php/doc-es#1698 (`features/http-auth.xml`).
 - [x] **Éditer la proposition dans l'UI** (corriger un bloc avant de valider) : indispensable avec un modèle 1,7B.
 - [x] **Commiter** : repo public https://github.com/PhilDaiguille/PhpDocIris (historique neuf ; clé privée dev du vault non commitée, à régénérer par chaque dev).
@@ -109,8 +109,8 @@ _Dernière mise à jour : 2026-11-28._
   - `SYMFONY_TRUSTED_PROXIES` à renseigner derrière Traefik/Coolify ;
   - rôle admin (`ADMIN_GITHUB_LOGINS`) : projets, glossaire, mode autonome, tâches en échec ; les relecteurs synchronisent, génèrent, valident et publient.
 - [x] Image de prod construite par la CI après les tests, publiée sur `ghcr.io/phildaiguille/phpdociris` (`latest`, `sha-…`) :
-  le VPS fait `pull`, il ne build plus (`docs/deploy-vps.md`). La clé du coffre de prod est exclue de toute image (`.dockerignore`)
-  et passe par `SYMFONY_DECRYPTION_SECRET`.
+  le VPS fait `pull`, il ne build plus (`docs/deploy-vps.md`). La clé du coffre est exclue de toute image (`.dockerignore`) ;
+  en prod, les secrets sont des variables d'environnement. `compose.coolify.yaml` : sans build ni ports publiés, Caddy en HTTP derrière Traefik.
 - [ ] Déploiement VPS : secrets de prod (`APP_SECRET`, Postgres, Mercure), callback OAuth du domaine,
       `AI_NUM_THREADS` = cœurs − 1, test de `compose.prod.yaml` avec worker + Ollama + `database-backup`.
 - [ ] Ajouter `php/doc-fr` sur le site (le flux est testé de bout en bout, `TRADUCTIONS.txt` est importé) et faire une première PR réelle.

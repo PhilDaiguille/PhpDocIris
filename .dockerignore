@@ -33,5 +33,5 @@ vendor/
 .env.local.php
 .env.test
 
-# Secrets vault decryption keys: never inside an image (prod gets it from SYMFONY_DECRYPTION_SECRET)
+# Secrets vault decryption keys: never inside an image (prod secrets are env vars)
 config/secrets/*/*.decrypt.private.php

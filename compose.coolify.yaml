@@ -1,0 +1,162 @@
+# PhpDocIris on Coolify (Docker Compose resource). Standalone: generated from compose.yaml + compose.prod.yaml,
+# then adapted: no build (pulls the image CI pushes to ghcr.io), no published ports (Coolify's Traefik owns 80/443:
+# give the "php" service your domain, port 80), Caddy in plain HTTP, Traefik trusted as proxy.
+# Every ${VAR:?…} must be set in Coolify's Environment Variables: see docs/deploy-vps.md.
+services:
+  database:
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-app}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      - POSTGRES_USER=${POSTGRES_USER:-app}
+    healthcheck:
+      retries: 5
+      start_period: 60s
+      test:
+        - CMD
+        - pg_isready
+        - -d
+        - ${POSTGRES_DB:-app}
+        - -U
+        - ${POSTGRES_USER:-app}
+      timeout: 5s
+    image: postgres:${POSTGRES_VERSION:-17}-alpine
+    volumes:
+      - source: database_data
+        target: /var/lib/postgresql/data
+        type: volume
+        volume: {}
+  database-backup:
+    command:
+      - |
+        while true; do
+          day=$$(date +%F)
+          pg_dump --no-owner | gzip > /backups/$$day.sql.gz.tmp && mv /backups/$$day.sql.gz.tmp /backups/$$day.sql.gz
+          find /backups -name '*.sql.gz' -mtime +7 -delete
+          sleep 86400
+        done
+    depends_on:
+      database:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - /bin/sh
+      - -c
+    environment:
+      PGDATABASE: ${POSTGRES_DB:-app}
+      PGHOST: database
+      PGPASSWORD: ${POSTGRES_PASSWORD:-!ChangeMe!}
+      PGUSER: ${POSTGRES_USER:-app}
+    image: postgres:${POSTGRES_VERSION:-17}-alpine
+    restart: unless-stopped
+    volumes:
+      - source: database_backups
+        target: /backups
+        type: volume
+        volume: {}
+  ollama:
+    expose:
+      - "11434"
+    healthcheck:
+      interval: 5s
+      retries: 10
+      test:
+        - CMD
+        - ollama
+        - list
+      timeout: 5s
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    restart: unless-stopped
+    volumes:
+      - source: ollama_models
+        target: /root/.ollama
+        type: volume
+        volume: {}
+  ollama-pull:
+    depends_on:
+      ollama:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - ollama
+      - pull
+      - ${AI_MODEL:-qwen3:1.7b}
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    restart: 'no'
+  php:
+    depends_on:
+      database:
+        condition: service_healthy
+        required: true
+      ollama:
+        condition: service_started
+        required: true
+    environment:
+      - AI_ENDPOINT=http://ollama:11434
+      - AI_MODEL=${AI_MODEL:-qwen3:1.7b}
+      - AI_NUM_THREADS=${AI_NUM_THREADS:-4}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-17}&charset=${POSTGRES_CHARSET:-utf8}
+      - DEFAULT_URI=${DEFAULT_URI:?set DEFAULT_URI to https://your-domain}
+      - MERCURE_JWT_ISSUER=${CADDY_MERCURE_JWT_ISSUER:-https://localhost}
+      - MERCURE_JWT_SECRET=${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
+      - MERCURE_PUBLIC_URL=${CADDY_MERCURE_PUBLIC_URL:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-443}/.well-known/mercure}
+      - MERCURE_PUBLISHER_JWT_KEY=${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
+      - MERCURE_SUBSCRIBER_JWT_KEY=${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
+      - MERCURE_TRUSTED_ISSUERS=${CADDY_MERCURE_JWT_ISSUER:-https://localhost}
+      - MERCURE_URL=${CADDY_MERCURE_URL:-http://php/.well-known/mercure}
+      - SERVER_NAME=:80 # plain HTTP: Traefik terminates TLS
+      - ADMIN_GITHUB_LOGINS=${ADMIN_GITHUB_LOGINS:?set ADMIN_GITHUB_LOGINS}
+      - ALLOWED_GITHUB_LOGINS=${ALLOWED_GITHUB_LOGINS:-}
+      - APP_SECRET=${APP_SECRET:?set APP_SECRET}
+      - CADDY_SERVER_EXTRA_DIRECTIVES=header Strict-Transport-Security "max-age=31536000"
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:?set GITHUB_CLIENT_ID}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:?set GITHUB_CLIENT_SECRET}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - GITHUB_TOKEN_ENCRYPTION_KEY=${GITHUB_TOKEN_ENCRYPTION_KEY:?set GITHUB_TOKEN_ENCRYPTION_KEY}
+      - SYMFONY_TRUSTED_HOSTS=${SYMFONY_TRUSTED_HOSTS:?set SYMFONY_TRUSTED_HOSTS to a regex of the domain}
+      - SYMFONY_TRUSTED_PROXIES=${SYMFONY_TRUSTED_PROXIES:-private_ranges} # Traefik, on Coolify's docker network
+    image: ${PHP_IMAGE:-ghcr.io/phildaiguille/phpdociris:latest}
+    restart: unless-stopped
+    volumes:
+      - source: caddy_data
+        target: /data
+        type: volume
+        volume: {}
+      - source: caddy_config
+        target: /config
+        type: volume
+        volume: {}
+  worker:
+    command:
+      - php
+      - bin/console
+      - messenger:consume
+      - async
+      - scheduler_default
+      - --time-limit=3600
+      - -vv
+    depends_on:
+      php:
+        condition: service_healthy
+        required: true
+    environment:
+      - AI_ENDPOINT=http://ollama:11434
+      - AI_MODEL=${AI_MODEL:-qwen3:1.7b}
+      - AI_NUM_THREADS=${AI_NUM_THREADS:-4}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-17}&charset=${POSTGRES_CHARSET:-utf8}
+      - MERCURE_JWT_SECRET=${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
+      - MERCURE_URL=${CADDY_MERCURE_URL:-http://php/.well-known/mercure}
+      - APP_SECRET=${APP_SECRET:?set APP_SECRET}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - GITHUB_TOKEN_ENCRYPTION_KEY=${GITHUB_TOKEN_ENCRYPTION_KEY:?set GITHUB_TOKEN_ENCRYPTION_KEY}
+    healthcheck:
+      disable: true
+    image: ${PHP_IMAGE:-ghcr.io/phildaiguille/phpdociris:latest}
+    restart: unless-stopped
+volumes:
+  caddy_config: null
+  caddy_data: null
+  database_backups: null
+  database_data: null
+  ollama_models: null

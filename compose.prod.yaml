@@ -11,9 +11,10 @@ services:
     environment:
       # ":?" = compose refuses to start without them (no "!ChangeMe!" defaults in production)
       APP_SECRET: ${APP_SECRET:?set APP_SECRET}
-      # Prod secrets vault key (GITHUB_TOKEN_ENCRYPTION_KEY, GITHUB_CLIENT_SECRET…), never in the image:
-      # php -r 'echo base64_encode(include "config/secrets/prod/prod.decrypt.private.php");'
-      SYMFONY_DECRYPTION_SECRET: ${SYMFONY_DECRYPTION_SECRET:?set SYMFONY_DECRYPTION_SECRET}
+      # Secrets as env vars (Coolify & co store them encrypted): a real env var wins over the Symfony vault.
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?set GITHUB_CLIENT_SECRET}
+      # any random string of 32+ chars (openssl rand -hex 32); never change it: stored user tokens would become unreadable
+      GITHUB_TOKEN_ENCRYPTION_KEY: ${GITHUB_TOKEN_ENCRYPTION_KEY:?set GITHUB_TOKEN_ENCRYPTION_KEY}
       MERCURE_PUBLISHER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       MERCURE_SUBSCRIBER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       # HTTPS is enforced by Caddy; HSTS tells browsers to never try HTTP again (1 year).
@@ -32,7 +33,7 @@ services:
     image: ${PHP_IMAGE:-ghcr.io/phildaiguille/phpdociris:latest}
     environment:
       APP_SECRET: ${APP_SECRET:?set APP_SECRET}
-      SYMFONY_DECRYPTION_SECRET: ${SYMFONY_DECRYPTION_SECRET:?set SYMFONY_DECRYPTION_SECRET} # decrypts the reviewers' GitHub tokens
+      GITHUB_TOKEN_ENCRYPTION_KEY: ${GITHUB_TOKEN_ENCRYPTION_KEY:?set GITHUB_TOKEN_ENCRYPTION_KEY} # decrypts the reviewers' GitHub tokens
       GITHUB_TOKEN: ${GITHUB_TOKEN:-} # service token for the hourly sync (nothing scheduled runs without it)
 
   database:
