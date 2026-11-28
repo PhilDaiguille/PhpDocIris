@@ -3,11 +3,11 @@
 {% block title %}Issues{% endblock %}
 
 {% block body %}
-    <h1>Issues de synchronisation</h1>
+    <h1>{{ done ? 'Issues terminées (PR mergée)' : 'Issues de synchronisation' }}</h1>
     <div class="mb-6 flex flex-wrap items-center gap-2 px-2">
         <nav class="flex flex-wrap gap-1" aria-label="Filtrer par type">
             {% set total = sections|reduce((sum, list) => sum + list|length, 0) %}
-            <a href="{{ path('app_issue_index') }}" class="btn {{ current is null ? 'btn-primary' : 'btn-secondary' }}" {% if current is null %}aria-current="page"{% endif %}>Toutes ({{ total }})</a>
+            <a href="{{ path('app_issue_index', done ? {done: 1} : {}) }}" class="btn {{ current is null ? 'btn-primary' : 'btn-secondary' }}" {% if current is null %}aria-current="page"{% endif %}>Toutes ({{ total }})</a>
             {% for project in projects %}
         {% if project.lastSyncError %}
             <p role="status" class="notice-warning text-left font-normal"><strong>{{ project.targetRepository }}</strong> — dernière synchronisation en échec ({{ project.lastSyncAt|date('d/m H:i') }}) : {{ project.lastSyncError }}</p>
@@ -17,9 +17,14 @@
     {% endfor %}
 
     {% for kind in kinds|filter(k => sections[k.value] is defined) %}
-                <a href="{{ path('app_issue_index', {kind: kind.value}) }}" class="btn {{ current == kind ? 'btn-primary' : 'btn-secondary' }}" {% if current == kind %}aria-current="page"{% endif %}>{{ kind.label }} ({{ sections[kind.value]|length }})</a>
+                <a href="{{ path('app_issue_index', {kind: kind.value}|merge(done ? {done: 1} : {})) }}" class="btn {{ current == kind ? 'btn-primary' : 'btn-secondary' }}" {% if current == kind %}aria-current="page"{% endif %}>{{ kind.label }} ({{ sections[kind.value]|length }})</a>
             {% endfor %}
         </nav>
+        {% if done %}
+            <a href="{{ path('app_issue_index') }}" class="text-sm">← Issues en cours</a>
+        {% elseif doneCount > 0 %}
+            <a href="{{ path('app_issue_index', {done: 1}) }}" class="text-sm">Terminées ({{ doneCount }})</a>
+        {% endif %}
         <form class="ml-auto" method="post" action="{{ path('app_issue_sync') }}">
             <input type="hidden" name="_token" value="{{ csrf_token('issue-sync') }}">
             <button class="btn btn-primary">
@@ -32,6 +37,6 @@
         <h2>{{ kind.sectionTitle }} <span class="font-normal">({{ sections[kind.value]|length }})</span></h2>
         {{ include('issue/_table.html.twig', {issues: sections[kind.value]}) }}
     {% else %}
-        <p class="px-2 text-sm">Aucune issue détectée pour l'instant. <a href="{{ path('app_project_index') }}">Gérer les projets</a></p>
+        <p class="px-2 text-sm">{{ done ? 'Aucune issue terminée.' : 'Aucune issue en cours.' }} <a href="{{ path('app_project_index') }}">Gérer les projets</a></p>
     {% endfor %}
 {% endblock %}

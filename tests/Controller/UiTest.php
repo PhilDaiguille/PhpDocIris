@@ -244,6 +244,26 @@ final class UiTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Fermée sur GitHub');
     }
 
+    public function testMergedIssuesAreFiledUnderDone(): void
+    {
+        $issue = $this->createIssue();
+        $issue->setStatus('merged');
+
+        $this->em->flush();
+        $this->client->loginUser(new User('octocat'));
+
+        $crawler = $this->client->request('GET', '/issues');
+        self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
+        self::assertSelectorTextContains('body', 'Aucune issue en cours');
+
+        $this->client->click($crawler->selectLink('Terminées (1)')->link());
+        self::assertSelectorTextContains('h1', 'Issues terminées');
+        self::assertSelectorExists('a[href="/issues/'.$issue->getId().'"]');
+
+        $this->client->request('GET', '/');
+        self::assertSelectorNotExists('a[href="/issues/'.$issue->getId().'"]');
+    }
+
     public function testAnInvalidRepositoryLinkIsRejected(): void
     {
         $this->client->loginUser(new User('octocat'));

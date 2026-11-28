@@ -28,7 +28,7 @@ final readonly class DashboardStats
         }
 
         return [
-            'issues' => $issues->count(['closedAt' => null]),
+            'issues' => $issues->count(['closedAt' => null]) - $issues->count(['closedAt' => null, 'status' => 'merged']), // merged = done
             'newFiles' => $kinds[IssueKind::NewFile->value] + $kinds[IssueKind::Mixed->value],
             'updates' => $kinds[IssueKind::Update->value] + $kinds[IssueKind::Mixed->value],
             'toReview' => $issues->count(['status' => 'review_required', 'closedAt' => null]),

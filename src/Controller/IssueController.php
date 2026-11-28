@@ -34,16 +34,23 @@ use Symfony\Component\Workflow\WorkflowInterface;
 final class IssueController extends AbstractController
 {
     #[Route('', name: 'app_issue_index', methods: ['GET'])]
-    public function index(EntityManagerInterface $entityManager, #[MapQueryParameter] ?IssueKind $kind = null): Response
+    public function index(EntityManagerInterface $entityManager, #[MapQueryParameter] ?IssueKind $kind = null, #[MapQueryParameter] bool $done = false): Response
     {
-        $sections = [];
+        // Merged work is done: kept out of the way, one click away ("Terminées").
+        [$sections, $doneCount] = [[], 0];
         foreach ($entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null], ['detectedAt' => 'DESC']) as $issue) {
-            $sections[$issue->getKind()->value][] = $issue;
+            $isDone = 'merged' === $issue->getStatus();
+            $doneCount += (int) $isDone;
+            if ($isDone === $done) {
+                $sections[$issue->getKind()->value][] = $issue;
+            }
         }
 
         return $this->render('issue/index.html.twig', [
             'kinds' => IssueKind::cases(),
             'sections' => $sections,
+            'done' => $done,
+            'doneCount' => $doneCount,
             'current' => $kind,
             'projects' => $entityManager->getRepository(Project::class)->findAll(),
         ]);
