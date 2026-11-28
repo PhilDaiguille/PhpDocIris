@@ -115,7 +115,8 @@ are status `do_not_translate` and never sent to the model. Model output is sanit
 re-indented (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
 Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
 issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
-(`GlossaryEntry`, sent with every request). The old segment flow (`Translation`, `TranslateSegment`, `TranslationReview`) was removed.
+(`GlossaryEntry`, sent with every request). `/projects` shows every revcheck list (`RevcheckClient::fileLists`) + `img-status-lang.php`;
+import also refreshes our published PRs (`PullRequestStateRefresher`), merged ⇒ workflow place `merged`. Test env cache = array. The old segment flow (`Translation`, `TranslateSegment`, `TranslationReview`) was removed.
 Next: Phase 2 rest,
 Phase 3 sync (XML/Markdown parsers, diff via `sebastian/diff`, segment extraction),
 

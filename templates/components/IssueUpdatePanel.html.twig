@@ -92,7 +92,7 @@
 
     {# Step 4: pull request #}
     {% set pr = this.pullRequest %}
-    {% if issue.status in ['approved', 'published'] or pr %}
+    {% if issue.status in ['approved', 'published', 'merged'] or pr %}
         <div class="panel mb-6">
             <h3 class="mb-0 text-sm">Pull request vers {{ issue.project.targetRepository }}</h3>
             <div class="panel-body flex flex-wrap items-center gap-3 text-sm">
@@ -100,6 +100,8 @@
                     <twig:Spinner label="Création du fork, du commit et de la PR…" />
                 {% elseif pr and pr.state == 'open' %}
                     <span>PR ouverte : <a href="{{ pr.url }}" target="_blank" rel="noopener noreferrer">#{{ pr.githubNumber }}</a> (branche <code>{{ pr.branch }}</code>)</span>
+                {% elseif pr and pr.state == 'merged' %}
+                    <span>PR mergée : <a href="{{ pr.url }}" target="_blank" rel="noopener noreferrer">#{{ pr.githubNumber }}</a>. Terminé.</span>
                 {% else %}
                     {% if pr and pr.state == 'failed' %}
                         <div class="notice-warning w-full text-left font-normal">

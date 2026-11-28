@@ -15,7 +15,7 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 
 /**
  * Re-reads on GitHub the PRs we still believe "open" for an issue. When our own PR was closed
- * without merge, the issue goes back to "analyzed" so a new proposal (and PR) can be made.
+ * without merge, the issue goes back to "analyzed" so a new proposal (and PR) can be made; merged ⇒ "merged".
  */
 final readonly class PullRequestStateRefresher
 {
@@ -64,6 +64,10 @@ final readonly class PullRequestStateRefresher
 
         if ('closed' === $ours?->getState() && !$issue->hasActivePullRequest() && $this->workflow->can($issue, 'reopen')) {
             $this->workflow->apply($issue, 'reopen');
+            $changed = true;
+        }
+        if ('merged' === $ours?->getState() && $this->workflow->can($issue, 'merge')) {
+            $this->workflow->apply($issue, 'merge');
             $changed = true;
         }
         if ($changed) {

@@ -8,6 +8,7 @@ use App\Repository\Domain\Entity\Project;
 use App\Repository\Infrastructure\GitHub\GitHubTokenContext;
 use App\Shared\Infrastructure\Security\GitHubCredentials;
 use App\Synchronization\Domain\Entity\FileChangeType;
+use App\Synchronization\Domain\Entity\FileRevisionStatus;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -47,6 +48,9 @@ final readonly class ManualFileStarter
         // Synchronous: a handful of GitHub calls, with the reviewer's own token.
         $this->tokens->actAs($this->credentials->tokenFor($login), function () use ($project, $file, $issue): void {
             $file->recordRevisionCheck($this->revisions->check($project, $file->getPath()));
+            if (FileRevisionStatus::Untranslated === $file->getRevisionStatus()) {
+                $issue->rename(\sprintf('[Manuel] Traduction de %s', $file->getPath()));
+            }
             $issue->linkPullRequests($this->relatedPullRequests->find($issue));
         });
 
@@ -59,7 +63,7 @@ final readonly class ManualFileStarter
     private function findOpen(Project $project, string $path): ?SynchronizationIssue
     {
         foreach ($this->entityManager->getRepository(SynchronizationIssue::class)->findBy(['project' => $project, 'githubNumber' => null]) as $issue) {
-            if ('published' !== $issue->getStatus() && ($issue->getFileChanges()->first() ?: null)?->getPath() === $path) {
+            if (!\in_array($issue->getStatus(), ['published', 'merged'], true) && ($issue->getFileChanges()->first() ?: null)?->getPath() === $path) {
                 return $issue;
             }
         }

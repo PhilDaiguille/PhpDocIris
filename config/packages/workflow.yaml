@@ -8,7 +8,7 @@ framework:
             supports:
                 - App\Synchronization\Domain\Entity\SynchronizationIssue
             initial_marking: detected
-            places: [detected, analyzed, no_change_needed, translated, review_required, approved, rejected, published]
+            places: [detected, analyzed, no_change_needed, translated, review_required, approved, rejected, published, merged]
             transitions:
                 analyze: { from: detected, to: analyzed }
                 skip: { from: analyzed, to: no_change_needed }
@@ -21,3 +21,5 @@ framework:
                 publish: { from: approved, to: published }
                 # Our PR was closed without merge on GitHub: the work can be redone.
                 reopen: { from: published, to: analyzed }
+                # Our PR was merged on GitHub: done.
+                merge: { from: published, to: merged }

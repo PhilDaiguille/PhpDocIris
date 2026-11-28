@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Synchronization;
 
+use App\PullRequest\Application\Service\PullRequestStateRefresher;
+use App\PullRequest\Domain\Entity\PullRequest;
 use App\Repository\Domain\Entity\Project;
 use App\Repository\Infrastructure\GitHub\GitHubClient;
 use App\Repository\Infrastructure\GitHub\GitHubTokenContext;
@@ -18,6 +20,7 @@ use App\Synchronization\Domain\Service\RevisionHeaderParser;
 use App\Synchronization\Domain\Service\SyncIssueBodyParser;
 use App\Synchronization\Infrastructure\Diff\LineDiffer;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -43,12 +46,18 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         $manual = new SynchronizationIssue($project, null, '[Sync EN] features/http-auth.xml', 'https://github.com/php/doc-en/blob/master/features/http-auth.xml');
         $back = new SynchronizationIssue($project, 1647, 'Reopened', 'https://github.com/php/doc-es/issues/1647');
         $back->markOpen(false);
-        array_map($em->persist(...), [$project, $gone, $manual, $back]);
+
+        $published = new SynchronizationIssue($project, null, '[Sync EN] features/http-auth.xml', 'https://github.com/php/doc-en/blob/master/features/http-auth.xml');
+        $published->setStatus('published');
+
+        $ours = new PullRequest($published, 'sync/es-features-http-auth');
+        $ours->markOpened(1698, 'https://github.com/php/doc-es/pull/1698');
+        array_map($em->persist(...), [$project, $gone, $manual, $back, $published, $ours]);
         $em->flush();
 
         $tokens = new GitHubTokenContext();
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github));
         $handler(new ImportIssues((int) $project->getId()));
 
         $em->clear();
@@ -56,6 +65,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         self::assertTrue($repository->find($gone->getId())?->isClosed(), 'Missing from the open issues ⇒ closed on GitHub.');
         self::assertFalse($repository->find($manual->getId())?->isClosed(), 'Manual work has no GitHub issue to follow.');
         self::assertFalse($repository->find($back->getId())?->isClosed(), 'Open again on GitHub ⇒ open again here.');
+        self::assertSame('merged', $repository->find($published->getId())?->getStatus(), 'Our PR merged on GitHub ⇒ the work is done.');
     }
 
     public function testItImportsSyncIssuesWithFilesAndLinkedPullRequestsWithoutDuplicates(): void
@@ -68,7 +78,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         self::getContainer()->get(GitHubCredentials::class)->store('octocat', 'user-token', 'read:user,public_repo');
         $tokens = new GitHubTokenContext('fallback-token');
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github));
 
         self::assertSame(['created' => 2, 'updated' => 0], $handler(new ImportIssues((int) $project->getId(), 'octocat')));
         self::assertSame(['Authorization: Bearer user-token'], array_values(array_unique($this->auth)), "Every call made with the clicking reviewer's token");
@@ -113,7 +123,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
             'response_headers' => ['x-ratelimit-remaining' => '0', 'x-ratelimit-reset' => (string) mktime(13, 37, 0)],
         ]), 'https://api.github.com');
         $github = new GitHubClient($http, new GitHubTokenContext(''));
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), new GitHubTokenContext(), self::getContainer()->get(GitHubCredentials::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), new GitHubTokenContext(), self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github));
 
         try {
             $handler(new ImportIssues((int) $project->getId()));
@@ -125,6 +135,11 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         $project = $em->find(Project::class, $project->getId());
         self::assertStringContainsString('GITHUB_TOKEN', (string) $project->getLastSyncError());
         self::assertNotNull($project->getLastSyncAt());
+    }
+
+    private function refresher(EntityManagerInterface $em, GitHubClient $github): PullRequestStateRefresher
+    {
+        return new PullRequestStateRefresher($github, $em, self::getContainer()->get('state_machine.synchronization_issue'), new NullLogger());
     }
 
     private function fakeGitHub(): MockHttpClient
@@ -150,6 +165,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
             }
 
             return match (true) {
+                str_ends_with($url, '/pulls/1698') => new JsonMockResponse(['state' => 'closed', 'merged_at' => '2026-11-28T17:00:00Z']),
                 str_contains($url, '/pulls/1491/files') => new JsonMockResponse([['filename' => 'redirects.xml'], ['filename' => 'other.xml']]),
                 str_contains($url, '/repos/php/doc-es/pulls') => new JsonMockResponse([['number' => 1491, 'html_url' => 'https://github.com/php/doc-es/pull/1491']]),
                 str_contains($url, '/repos/php/doc-en/commits') => new JsonMockResponse([['sha' => 'bbbbbbbbbb']]),

@@ -8,5 +8,6 @@
     approved: 'bg-green-100 text-green-900',
     rejected: 'bg-[#f9ecf2] text-[#660000]',
     published: 'bg-php-magenta text-white',
+    merged: 'bg-green-700 text-white',
 } %}
 <span class="badge {{ colors[status] ?? 'bg-php-light' }}">{{ status|replace({_: ' '}) }}</span>

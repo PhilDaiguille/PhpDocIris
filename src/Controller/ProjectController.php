@@ -51,9 +51,12 @@ final class ProjectController extends AbstractController
             'form' => $form,
             'projects' => $projects,
             // revcheck only knows the official php/doc-* translations
-            'outdated' => array_combine(
+            'revcheck' => array_combine(
                 array_map(static fn (Project $p): int => (int) $p->getId(), $projects),
-                array_map(static fn (Project $p): array => 'php/doc-en' === $p->getSourceRepository() ? $revcheck->outdatedFiles($p->getTargetLanguage()) : [], $projects),
+                array_map(static fn (Project $p): ?array => 'php/doc-en' === $p->getSourceRepository() ? [
+                    'files' => $revcheck->fileLists($p->getTargetLanguage()),
+                    'image' => RevcheckClient::languageStatusImageUrl($p->getTargetLanguage()),
+                ] : null, $projects),
             ),
         ]);
     }

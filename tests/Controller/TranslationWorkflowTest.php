@@ -181,7 +181,7 @@ final class TranslationWorkflowTest extends WebTestCase
         $client = self::createClient();
         $client->disableReboot();
         self::getContainer()->set('github.client', $this->fakeGitHub());
-        self::getContainer()->set('php_doc.client', new MockHttpClient(new MockResponse(
+        self::getContainer()->set('php_doc.client', new MockHttpClient(static fn (): MockResponse => new MockResponse(
             "<a href='?p=plain&amp;lang=es&amp;hbp=aaaaaaa&amp;f=features/http-auth.xml&amp;c=off'>[diff]</a>",
         ), 'https://doc.php.net'));
         $em = self::getContainer()->get(EntityManagerInterface::class);
@@ -322,7 +322,7 @@ final class TranslationWorkflowTest extends WebTestCase
     public static function githubStates(): iterable
     {
         yield 'closed without merge: work can be redone' => ['closed', 'analyzed', true];
-        yield 'merged: nothing more to do' => ['merged', 'published', false];
+        yield 'merged: nothing more to do' => ['merged', 'merged', false];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('githubStates')]

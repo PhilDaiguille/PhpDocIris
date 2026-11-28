@@ -47,4 +47,35 @@ final class RevcheckClientTest extends TestCase
 
         self::assertSame(['appendices/reserved.constants.xml', 'features/http-auth.xml'], $client->outdatedFiles('es'));
     }
+
+    public function testEveryFileListIsReadWithItsDirectory(): void
+    {
+        // Extracts of https://doc.php.net/revcheck.php?p=…&lang=es
+        $pages = [
+            'p=files&' => "<a href='?p=plain&amp;f=features/http-auth.xml&amp;c=on'>[diff]</a>",
+            'p=misstags&' => '<table class="c"><tr><th>Files without EN-Revision number (1 files):</th></tr><tr><th>reference/uri</th></tr><tr><td>versions.xml</td></tr></table>',
+            'p=oldfiles&' => '<table class="c"><tr><th rowspan="1">Not in EN tree (2 files):</th><th colspan="1">kB</th></tr><tr><th colspan="2">reference/mysqli</th></tr><tr><td>summary.xml</td><td>27</td></tr><tr><th colspan="2">reference/mysqli/functions</th></tr><tr><td>mysqli-connect.xml</td><td>1</td></tr><tr><th colspan="2">Total Size (2 files): 28 kB</th></tr></table>',
+            'p=brokenfiles&' => '<p>These files do not parse as XML.</p><table class="c"><tr><th>Broken XML files (1 files):</th><th>Error</th><th>kB</th></tr><tr><th colspan="3">reference/session</th></tr><tr><td>ini.xml</td><td>Namespace prefix xlink for href on link is not defined [995:44]</td><td>38</td></tr></table>',
+            'p=donottranslate&' => '<p>No source file is marked do not translate.</p>',
+            'operator' => '<table class="c"><tr><th rowspan="1">Available for translation</th><th>Commit Hash</th><th colspan="1">kB</th></tr><tr><th colspan="3">reference/operator</th></tr><tr><td><a href="#">book.xml</a></td><td>6043cd2</td><td>1</td></tr></table>',
+            'p=missfiles&' => '<select name="dir"><option value="entities">entities</option><option value="reference/operator">reference/operator</option></select><table class="c"><tr><th rowspan="1">Available for translation</th><th>Commit Hash</th><th colspan="1">kB</th></tr><tr><th colspan="3">entities</th></tr><tr><td><a href="#">entities.acronyms.ent</a></td><td>3c48a7f</td><td>10</td></tr><tr><th colspan="3">Total Size: 10 kB</th></tr></table>',
+        ];
+        $client = new RevcheckClient(new MockHttpClient(static function (string $method, string $url) use ($pages): MockResponse {
+            foreach ($pages as $needle => $html) {
+                if (str_contains($url, $needle)) {
+                    return new MockResponse($html);
+                }
+            }
+            throw new \LogicException($url);
+        }, 'https://doc.php.net'), new ArrayAdapter(), new NullLogger());
+
+        self::assertSame([
+            'outdated' => ['features/http-auth.xml' => ''],
+            'noRevision' => ['reference/uri/versions.xml' => ''],
+            'untranslated' => ['entities/entities.acronyms.ent' => '', 'reference/operator/book.xml' => ''],
+            'notInEn' => ['reference/mysqli/summary.xml' => '', 'reference/mysqli/functions/mysqli-connect.xml' => ''],
+            'brokenXml' => ['reference/session/ini.xml' => 'Namespace prefix xlink for href on link is not defined [995:44]'],
+            'doNotTranslate' => [],
+        ], $client->fileLists('es'));
+    }
 }

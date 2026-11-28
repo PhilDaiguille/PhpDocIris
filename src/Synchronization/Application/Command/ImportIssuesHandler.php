@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Synchronization\Application\Command;
 
+use App\PullRequest\Application\Service\PullRequestStateRefresher;
 use App\Repository\Domain\Entity\Project;
 use App\Repository\Infrastructure\GitHub\GitHubClient;
 use App\Repository\Infrastructure\GitHub\GitHubTokenContext;
@@ -30,6 +31,7 @@ final readonly class ImportIssuesHandler
         private LockFactory $locks,
         private GitHubTokenContext $tokens,
         private GitHubCredentials $credentials,
+        private PullRequestStateRefresher $pullRequests,
     ) {
     }
 
@@ -76,6 +78,9 @@ final readonly class ImportIssuesHandler
         $repository = $project->getTargetRepository();
         $existing = [];
         foreach ($this->entityManager->getRepository(SynchronizationIssue::class)->findBy(['project' => $project]) as $issue) {
+            if ('published' === $issue->getStatus()) {
+                $this->pullRequests->refresh($issue); // merged / closed without merge on GitHub
+            }
             if (!$issue->isManual()) {
                 $existing[$issue->getGithubNumber()] = $issue;
             }

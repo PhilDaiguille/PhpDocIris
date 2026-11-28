@@ -5,57 +5,89 @@
 {% block body %}
     <h1>Projets</h1>
 
-    <div class="overflow-x-auto">
-        <table>
-            <thead><tr><th scope="col">Dépôt traduit</th><th scope="col">Source</th><th scope="col">Langues</th><th scope="col">Label</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody>
-                {% for project in projects %}
-                    <tr>
-                        <td class="font-mono text-sm"><a href="https://github.com/{{ project.targetRepository }}/issues" target="_blank" rel="noopener noreferrer">{{ project.targetRepository }}</a></td>
-                        <td class="font-mono text-sm">{{ project.sourceRepository }}</td>
-                        <td class="text-sm">{{ project.sourceLanguage }} → {{ project.targetLanguage }}</td>
-                        <td>{% if project.issueLabel %}<span class="badge bg-php-light">{{ project.issueLabel }}</span>{% else %}<span class="text-xs">toutes</span>{% endif %}</td>
-                        <td class="text-right">
-                            <a href="{{ path('app_glossary', {id: project.id}) }}" class="btn btn-secondary">{{ ux_icon('lucide:book-a', {class: 'size-4', 'aria-hidden': 'true'}) }} Glossaire</a>
-                            <form method="post" action="{{ path('app_project_import', {id: project.id}) }}" class="inline">
-                                <input type="hidden" name="_token" value="{{ csrf_token('project-import') }}">
-                                <button class="btn btn-primary">{{ ux_icon('lucide:download', {class: 'size-4', 'aria-hidden': 'true'}) }} Importer les issues</button>
-                            </form>
-                        </td>
-                    </tr>
-                {% else %}
-                    <tr><td colspan="5" class="text-sm">Aucun projet. Ajoute-en un ci-dessous.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+    {% set categories = [
+        {key: 'outdated', title: 'À mettre à jour', page: 'files', action: 'Mettre à jour', help: "Traduits, mais l'anglais a changé depuis la révision indiquée dans EN-Revision."},
+        {key: 'untranslated', title: 'Pas encore traduits', page: 'missfiles', action: 'Traduire', help: 'Présents en anglais, absents de la traduction.'},
+        {key: 'noRevision', title: 'Sans EN-Revision', page: 'misstags', action: 'Vérifier', help: "Traduits, mais sans en-tête EN-Revision : impossible de savoir s'ils sont à jour."},
+        {key: 'brokenXml', title: 'XML cassé', page: 'brokenfiles', help: 'Ne se lisent pas comme du XML : le build du manuel peut échouer. À corriger à la main en priorité.'},
+        {key: 'notInEn', title: 'Absents en EN', page: 'oldfiles', help: 'Encore dans la traduction mais supprimés ou déplacés en anglais : à retirer à la main.'},
+        {key: 'doNotTranslate', title: 'Ne pas traduire', page: 'donottranslate', help: 'Marqués <?do-not-translate?> en anglais : rien à faire.'},
+    ] %}
 
     {% for project in projects %}
-        <h2>Fichiers obsolètes selon revcheck — {{ project.targetRepository }}</h2>
-        <p class="mb-3 px-2 text-sm">Pas d'issue pour un fichier ? Traite-le directement : vérification de révision, PR existantes, puis génération et revue comme pour une issue (PR sans « Closes »).</p>
-        {% set files = outdated[project.id] ?? [] %}
-        <div class="mb-6 flex flex-wrap gap-2 px-2">
-            {% for path in files %}
-                <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}">
+        {% set lang = project.targetLanguage|lower %}
+        <section class="panel mb-8">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                <h2 class="m-0 border-0 bg-transparent p-0 font-mono"><a href="https://github.com/{{ project.targetRepository }}/issues" target="_blank" rel="noopener noreferrer">{{ project.targetRepository }}</a></h2>
+                <span class="text-sm">depuis <span class="font-mono">{{ project.sourceRepository }}</span> · {{ project.sourceLanguage }} → {{ project.targetLanguage }}</span>
+                {% if project.issueLabel %}<span class="badge bg-white">{{ project.issueLabel }}</span>{% else %}<span class="text-xs">toutes les issues</span>{% endif %}
+                <div class="ml-auto flex items-center gap-2">
+                    <a href="{{ path('app_glossary', {id: project.id}) }}" class="btn btn-secondary">{{ ux_icon('lucide:book-a', {class: 'size-4', 'aria-hidden': 'true'}) }} Glossaire</a>
+                    <form method="post" action="{{ path('app_project_import', {id: project.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('project-import') }}">
+                        <button class="btn btn-primary">{{ ux_icon('lucide:download', {class: 'size-4', 'aria-hidden': 'true'}) }} Importer les issues</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="panel-body">
+                {% set check = revcheck[project.id] ?? null %}
+                {% if check %}
+                    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_1fr]">
+                        <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer" class="plain">
+                            <img src="{{ check.image }}" alt="État de la traduction {{ project.targetLanguage }} selon doc.php.net (à jour, obsolètes, manquants, sans EN-Revision)" class="w-full" loading="lazy" width="1024" height="576">
+                        </a>
+                        <div>
+                            <p class="mb-3 text-sm">Fichiers relevés par <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer">revcheck</a> (mis à jour quelques fois par jour). Un clic sur un fichier le traite sans issue GitHub : vérification de révision, PR existantes, génération et revue (PR sans « Closes »).</p>
+                            {% for category in categories %}
+                                {% set files = check.files[category.key] %}
+                                <details class="mb-2 rounded-php border border-php-light" {{ category.action is defined and files|length > 0 and loop.index <= 2 ? 'open' }}>
+                                    <summary class="cursor-pointer px-3 py-2 font-semibold">
+                                        {{ category.title }} <span class="badge {{ files|length > 0 ? 'bg-php-medium text-white' : 'bg-php-light' }}">{{ files|length }}</span>
+                                    </summary>
+                                    <div class="px-3 pb-3">
+                                        <p class="mb-2 text-sm">{{ category.help }} <a href="https://doc.php.net/revcheck.php?p={{ category.page }}&amp;lang={{ lang }}" target="_blank" rel="noopener noreferrer">Voir sur revcheck</a></p>
+                                        <ul class="flex flex-wrap gap-2">
+                                            {% for path, detail in files %}
+                                                <li>
+                                                    {% if category.action is defined %}
+                                                        <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}">
+                                                            <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
+                                                            <input type="hidden" name="path" value="{{ path }}">
+                                                            <button class="btn btn-secondary font-mono text-xs" title="{{ category.action }} {{ path }}">{{ path }}</button>
+                                                        </form>
+                                                    {% else %}
+                                                        <a href="https://github.com/{{ project.targetRepository }}/blob/HEAD/{{ path }}" target="_blank" rel="noopener noreferrer" class="font-mono text-xs">{{ path }}</a>{% if detail %} <span class="text-xs">— {{ detail }}</span>{% endif %}
+                                                    {% endif %}
+                                                </li>
+                                            {% else %}
+                                                <li class="text-sm">Aucun fichier (ou revcheck injoignable).</li>
+                                            {% endfor %}
+                                        </ul>
+                                    </div>
+                                </details>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% else %}
+                    <p class="text-sm">revcheck ne couvre que les traductions officielles php/doc-*.</p>
+                {% endif %}
+
+                <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}" class="mt-4 flex flex-wrap items-end gap-2">
                     <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
-                    <input type="hidden" name="path" value="{{ path }}">
-                    <button class="btn btn-secondary font-mono text-xs" title="Traiter {{ path }}">{{ path }}</button>
+                    <label class="text-sm font-semibold">Autre fichier
+                        <input type="text" name="path" required placeholder="features/http-auth.xml" pattern="[\w./-]+\.(xml|ent)" class="field font-mono">
+                    </label>
+                    <button class="btn btn-primary">Traiter ce fichier</button>
                 </form>
-            {% else %}
-                <span class="text-sm">{{ project.sourceRepository == 'php/doc-en' ? 'Aucun fichier obsolète (ou revcheck injoignable).' : 'revcheck ne couvre que php/doc-*.' }}</span>
-            {% endfor %}
-        </div>
-        <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}" class="mb-8 flex flex-wrap items-end gap-2 px-2">
-            <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
-            <label class="text-sm font-semibold">Autre fichier
-                <input type="text" name="path" required placeholder="features/http-auth.xml" pattern="[\w./-]+\.(xml|ent)" class="field font-mono">
-            </label>
-            <button class="btn btn-primary">Traiter ce fichier</button>
-        </form>
+            </div>
+        </section>
+    {% else %}
+        <p class="mb-6 px-2 text-sm">Aucun projet. Ajoute-en un ci-dessous.</p>
     {% endfor %}
 
-    <section class="panel max-w-xl">
-        <h2 class="mb-0 border-0 bg-transparent">Ajouter un projet</h2>
+    <details class="panel max-w-xl" {{ projects is empty ? 'open' }}>
+        <summary class="cursor-pointer px-4 py-2 text-lg font-bold">Ajouter un projet</summary>
         <div class="panel-body">
             {{ form_start(form, {attr: {class: 'space-y-4'}}) }}
                 {% for child in form %}
@@ -71,5 +103,5 @@
                 <button class="btn btn-primary">Ajouter</button>
             {{ form_end(form) }}
         </div>
-    </section>
+    </details>
 {% endblock %}

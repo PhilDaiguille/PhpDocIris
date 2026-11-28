@@ -14,7 +14,7 @@ _Dernière mise à jour : 2026-11-28._
 - Docker Compose : `php`, `worker`, `database`, `ollama`, `ollama-pull` (modèle dans un volume).
 - Auth GitHub OAuth, liste blanche `ALLOWED_GITHUB_LOGINS`.
 - UI Twig + Symfony UX (Twig/Live Components, Stimulus, Turbo, UX Icons) + Tailwind v4, DA de doc.php.net, liens externes en nouvel onglet.
-- 100 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
+- 101 tests PHPUnit ; aucun appel réseau réel possible en test (`NoNetworkResponseFactory`).
 - `CLAUDE.md` + 4 skills (`.claude/skills/`).
 
 ### Synchronisation (GitHub)
@@ -44,10 +44,11 @@ _Dernière mise à jour : 2026-11-28._
 - PR : fork **du relecteur connecté**, un seul commit via l'API Git Data, branche `sync/<lang>-<issue>`, « Closes #n », jamais sur `main`/`master`.
 
 ### Fichiers sans issue
-- Page Projets : liste des fichiers **obsolètes selon revcheck** (+ champ libre) → « issue manuelle » locale,
+- Page Projets : graphique revcheck de la langue + toutes les listes revcheck (à mettre à jour, pas encore traduits, sans EN-Revision,
+  XML cassé, absents en EN, ne pas traduire). Les trois premières sont cliquables (+ champ libre) → « issue manuelle » locale,
   même parcours Générer → Valider → PR (titre `[Sync EN] <chemin>`, pas de « Closes », branche `sync/es-<chemin>`).
 - PR en **brouillon** par défaut (case à cocher).
-- État de nos PR relu sur GitHub à l'ouverture de l'issue : fermée sans merge → issue repasse « analyzed » (regénérer + nouvelle PR), mergée → reste « published ».
+- État de nos PR relu sur GitHub à l'ouverture de l'issue **et à chaque synchro** : fermée sans merge → issue repasse « analyzed » (regénérer + nouvelle PR), mergée → « merged ».
 - Bloc rendu identique par le modèle (seuls les retours à la ligne changent) → texte ES d'origine gardé tel quel.
 - Avant chaque PR, le fork est synchronisé avec l'amont (`merge-upstream`). Si l'amont a modifié ses workflows
   GitHub Actions, GitHub refuse à une OAuth App sans scope `workflow` : message clair + lien « Sync fork » (clic humain).
@@ -86,7 +87,7 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Ancien flux segment par segment supprimé (`TranslationReview`, `TranslateSegment`, entité `Translation`).
 - [ ] Page d'historique des traitements (`TranslationRun` est enregistré, pas affiché).
 - [ ] Afficher les messages Messenger en échec (transport `failed`).
-- [ ] Cas non gérés : fichiers `.ent`, détection « Broken XML », moteur Argos.
+- [ ] Cas non gérés : fichiers `.ent`, moteur Argos (« Broken XML » est affiché, la correction reste manuelle).
 - [ ] Mode autonome configurable (générer automatiquement à la synchro, toujours avec validation humaine).
 - [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.
 
