@@ -140,7 +140,7 @@ final class FileUpdaterTest extends TestCase
         $es = "<!-- EN-Revision: aaaaaaa Maintainer: x Status: ready -->\n<sect1>\n <simpara>\n  Desactivarlo es más rápido.\n </simpara>\n</sect1>";
 
         // whole block: paragraphs merged (invalid); one prose part at a time: fine
-        $result = $this->updater(static fn (TranslationRequest $r): string => str_contains($r->text, "<simpara>")
+        $result = $this->updater(static fn (TranslationRequest $r): string => str_contains($r->text, '<simpara>')
             ? '  Desactivarlo es mucho más rápido. No tiene efecto en rutas absolutas.'
             : (str_contains($r->text, 'absolute') ? 'No tiene efecto en rutas absolutas.' : 'Desactivarlo es mucho más rápido.'))
             ->update($enOld, $enNew, $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
