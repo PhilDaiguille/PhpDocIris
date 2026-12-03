@@ -62,6 +62,16 @@ services:
   ollama:
     image: ollama/ollama:${OLLAMA_VERSION:-latest}
     restart: unless-stopped
+    # Lean CPU inference: one model loaded, unloaded when idle, quantized KV cache (8k ctx ≈ the RAM of 4k f16),
+    # and a low CPU priority: it uses every core when idle, php/database go first when they need one.
+    environment:
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_FLASH_ATTENTION: 1
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_CONTEXT_LENGTH: 8192
+    cpu_shares: 256
     volumes:
       - ollama_models:/root/.ollama
     expose:

@@ -34,4 +34,28 @@ final class IndentationTest extends TestCase
             Indentation::match($source, $output),
         );
     }
+
+    public function testIndentationLostInsideTheBlockIsRestoredLineByLine(): void
+    {
+        // Real qwen3:1.7b output on intl/setup.xml: <simpara> kept at 2 spaces, its text pulled back from 3 to 2.
+        $source = "  <simpara>\n   To build the extension\n   As of PHP 8.5.0 ICU 57.1 or newer is required.\n  </simpara>";
+        $output = "  <simpara>\n  Para compilar esta extensión\n  A partir de PHP 8.5.0 se requiere ICU 57.1 o más reciente.\n  </simpara>";
+
+        self::assertSame(
+            "  <simpara>\n   Para compilar esta extensión\n   A partir de PHP 8.5.0 se requiere ICU 57.1 o más reciente.\n  </simpara>",
+            Indentation::match($source, $output),
+        );
+    }
+
+    public function testWrappedOverflowJoinsTheNextLineOfTheSentence(): void
+    {
+        // Real qwen3:1.7b output on intl/dateformatter/settimezone.xml: wrapping left an orphan "o es" line.
+        $source = "   Throws an <exceptionname>IntlException</exceptionname> if\n   <parameter>timezone</parameter> is not a valid time zone identifier or is\n   an <classname>IntlTimeZone</classname> that was not properly constructed.";
+        $output = "   Lanza una <exceptionname>IntlException</exceptionname> si\n   <parameter>timezone</parameter> no es un identificador de zona horaria válido o es\n   una <classname>IntlTimeZone</classname> que no haya sido construida correctamente.";
+
+        self::assertSame(
+            "   Lanza una <exceptionname>IntlException</exceptionname> si\n   <parameter>timezone</parameter> no es un identificador de zona horaria válido\n   o es una <classname>IntlTimeZone</classname> que no haya sido construida\n   correctamente.",
+            Indentation::match($source, $output),
+        );
+    }
 }

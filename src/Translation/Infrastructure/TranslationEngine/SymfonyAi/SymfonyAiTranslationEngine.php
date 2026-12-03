@@ -83,9 +83,11 @@ final readonly class SymfonyAiTranslationEngine implements TranslationEngineInte
     private function glossary(TranslationRequest $request): string
     {
         $glossary = '';
+        // Entities (&string;) are never translated: a term matching one only pushes the model to rewrite it ("cadena").
+        $text = (string) preg_replace('/&[\w.:-]+;/', ' ', $request->text);
         foreach ($request->glossary as $source => $target) {
             // Only the terms this block uses: a 100+ term dictionary would drown a small model.
-            if (1 === preg_match('/\b'.preg_quote((string) $source, '/').'\b/iu', $request->text)) {
+            if (1 === preg_match('/\b'.preg_quote((string) $source, '/').'\b/iu', $text)) {
                 $glossary .= "- {$source} => {$target}\n";
             }
         }

@@ -24,7 +24,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 final class ProjectController extends AbstractController
 {
     #[Route('', name: 'app_project_index', methods: ['GET', 'POST'])]
-    public function index(Request $request, EntityManagerInterface $entityManager, ValidatorInterface $validator, RevcheckClient $revcheck): Response
+    public function index(Request $request, EntityManagerInterface $entityManager, ValidatorInterface $validator): Response
     {
         $form = $this->createForm(NewProjectType::class, new NewProjectInput());
         if ($request->isMethod('POST')) {
@@ -49,19 +49,21 @@ final class ProjectController extends AbstractController
             $this->addFlash('error', (string) $violations->get(0)->getMessage());
         }
 
-        $projects = $entityManager->getRepository(Project::class)->findBy([], ['createdAt' => 'ASC']);
-
         return $this->render('project/index.html.twig', [
             'form' => $form,
-            'projects' => $projects,
+            'projects' => $entityManager->getRepository(Project::class)->findBy([], ['createdAt' => 'ASC']),
+        ]);
+    }
+
+    /** The revcheck lists of a project, loaded lazily by a turbo-frame: doc.php.net must not hold the page back. */
+    #[Route('/{id}/revcheck', name: 'app_project_revcheck', methods: ['GET'])]
+    public function revcheck(Project $project, RevcheckClient $revcheck): Response
+    {
+        return $this->render('project/_revcheck.html.twig', [
+            'project' => $project,
             // revcheck only knows the official php/doc-* translations
-            'revcheck' => array_combine(
-                array_map(static fn (Project $p): int => (int) $p->getId(), $projects),
-                array_map(static fn (Project $p): ?array => 'php/doc-en' === $p->getSourceRepository() ? [
-                    'files' => $revcheck->fileLists($p->getTargetLanguage()),
-                    'image' => RevcheckClient::languageStatusImageUrl($p->getTargetLanguage()),
-                ] : null, $projects),
-            ),
+            'lists' => 'php/doc-en' === $project->getSourceRepository() ? $revcheck->fileLists($project->getTargetLanguage()) : null,
+            'image' => RevcheckClient::languageStatusImageUrl($project->getTargetLanguage()),
         ]);
     }
 
@@ -107,7 +109,7 @@ final class ProjectController extends AbstractController
         $project->setAutoGenerate(!$project->isAutoGenerate());
         $entityManager->flush();
         $this->addFlash('success', $project->isAutoGenerate()
-            ? 'Mode autonome activé : les mises à jour seront générées à chaque synchro (validation humaine toujours requise).'
+            ? 'Mode autonome activé : chaque synchro génère les traductions (nouveaux fichiers avec le premier admin comme Maintainer), relance une fois les échecs et regénère les propositions périmées. Validation humaine toujours requise.'
             : 'Mode autonome désactivé.');
 
         return $this->redirectToRoute('app_project_index');

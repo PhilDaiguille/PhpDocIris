@@ -76,6 +76,22 @@ final class UpdateRegionFinderTest extends TestCase
         self::assertSame(1, $regions[1]->esEnd - $regions[1]->esStart);
     }
 
+    public function testARowInsertedNextToATwinRowIsAnInsertionNotARewriteOfTheTwin(): void
+    {
+        // Real case (session_set_cookie_params, php/doc-en): a second 8.0.0 changelog row, same markup as the first.
+        $row = static fn (string $text): string => "  <row>\n   <entry>8.0.0</entry>\n   <entry>\n    {$text}\n   </entry>\n  </row>";
+        $enOld = "<tbody>\n".$row('Path is nullable now.')."\n</tbody>";
+        $enNew = "<tbody>\n".$row('Path is nullable now.')."\n".$row('Now throws a ValueError.')."\n</tbody>";
+        $es = "<tbody>\n".$row('Path ahora es nullable.')."\n</tbody>";
+
+        $regions = new UpdateRegionFinder()->find($enOld, $enNew, $es);
+
+        self::assertCount(1, $regions);
+        self::assertSame('', trim($regions[0]->esOld), 'The existing translated row is left alone');
+        self::assertStringContainsString('Now throws a ValueError.', $regions[0]->enNew);
+        self::assertStringNotContainsString('nullable', $regions[0]->enNew);
+    }
+
     public function testNoChangeNoRegion(): void
     {
         self::assertSame([], new UpdateRegionFinder()->find(self::EN_OLD, self::EN_OLD, self::ES));

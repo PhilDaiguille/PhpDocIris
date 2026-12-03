@@ -19,8 +19,13 @@ the Symfony secrets vault, so nothing has to be initialised in the vault for pro
 | `GITHUB_TOKEN_ENCRYPTION_KEY` | `openssl rand -hex 32`. **Never change it**: the reviewers' stored tokens would become unreadable (they'd have to log in again) |
 | `ADMIN_GITHUB_LOGINS` | your login (projects, glossary, autonomous mode, failed jobs) |
 | `ALLOWED_GITHUB_LOGINS` | other reviewers, comma-separated (optional) |
-| `AI_NUM_THREADS` | CPU cores − 1 |
+| `AI_NUM_THREADS` | number of vCPUs (default 2): Ollama runs at low CPU priority (`cpu_shares`), the site stays first |
+| `OLLAMA_MEM_LIMIT` | RAM cap of Ollama (default `2560m`: qwen3:1.7b needs ~2 GB with the 8k context) |
 | `GITHUB_TOKEN` | optional service token (`public_repo`) for the hourly sync; without it nothing scheduled runs |
+
+Small VPS (2 vCPU / 4 GB, tested sizing): qwen3:1.7b ≈ 2 GB while loaded (freed after 10 min idle), php + worker +
+Postgres ≈ 0.4 GB. If Coolify runs on the same server it takes its share too: add a 2 GB swap file as a safety net,
+or switch to `AI_MODEL=qwen2.5:1.5b` (≈ 1.4 GB, slower).
 
 ## Coolify
 

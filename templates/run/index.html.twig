@@ -4,12 +4,13 @@
 
 {% block body %}
     <h1>Historique des traitements</h1>
+    <p class="-mt-3 mb-8 px-2 muted">Tâches de fond en échec et générations IA récentes.</p>
 
     <h2>Tâches en échec</h2>
     {% if failed is empty %}
-        <p class="mb-8 px-2 text-sm">Aucune tâche en échec.</p>
+        <p class="panel panel-body mb-8 flex items-center gap-2 muted">{{ ux_icon('lucide:circle-check', {class: 'size-4 text-green-800', 'aria-hidden': 'true'}) }} Aucune tâche en échec.</p>
     {% else %}
-        <p class="mb-2 px-2 text-sm">Tâches de fond qui ont échoué pour de bon (transport <code>failed</code>) : relance-les une fois la cause réglée, ou supprime-les.</p>
+        <p class="mb-3 muted">Tâches de fond qui ont échoué pour de bon (transport <code>failed</code>) : relance-les une fois la cause réglée, ou supprime-les.</p>
         <div class="mb-8 overflow-x-auto">
             <table>
                 <thead><tr><th scope="col">Date</th><th scope="col">Tâche</th><th scope="col">Erreur</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -36,7 +37,7 @@
 
     <h2>Générations IA</h2>
     {% if runs is empty %}
-        <p class="px-2 text-sm">Aucune génération pour l'instant.</p>
+        <p class="panel panel-body muted">Aucune génération pour l'instant.</p>
     {% else %}
         <div class="overflow-x-auto">
             <table>
@@ -49,7 +50,7 @@
                             <td>{{ run.engine }}</td>
                             <td><code>{{ run.model }}</code></td>
                             <td>{{ run.finishedAt ? (run.finishedAt.timestamp - run.startedAt.timestamp) ~ ' s' : 'en cours' }}</td>
-                            <td>{{ run.error ?? 'OK' }}</td>
+                            <td>{% if run.error %}<span class="text-[#a00]">{{ run.error }}</span>{% elseif run.finishedAt %}<span class="badge bg-green-100 text-green-900">OK</span>{% else %}<span class="badge bg-php-light text-php-dark">en cours</span>{% endif %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

@@ -21,6 +21,6 @@ final class BenchmarkCommandTest extends KernelTestCase
         $report = (string) file_get_contents($file);
         unlink($file);
         self::assertStringContainsString('| `reference/mysqlinfo/set.xml` |', $report);
-        self::assertSame(3, substr_count($report, '| `reference/'));
+        self::assertSame(9, substr_count($report, '| `reference/'));
     }
 }

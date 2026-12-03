@@ -29,6 +29,7 @@ final class DashboardController extends AbstractController
             'aiProblem' => $ollama->problem(),
             'stats' => $stats(),
             'modelQuality' => $stats->modelQuality(),
+            'toReview' => $entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null, 'status' => 'review_required'], ['detectedAt' => 'DESC'], 5),
             'recentIssues' => $entityManager->getRepository(SynchronizationIssue::class)->findBy(['closedAt' => null, 'status' => ['detected', 'analyzed', 'no_change_needed', 'translated', 'review_required', 'approved', 'rejected', 'published']], ['detectedAt' => 'DESC'], 5),
             'statusImageUrl' => RevcheckClient::STATUS_IMAGE_URL,
             'summaries' => array_map(

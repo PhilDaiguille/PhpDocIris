@@ -199,13 +199,13 @@ final class TranslationWorkflowTest extends WebTestCase
         ), 'https://doc.php.net'));
         $em = self::getContainer()->get(EntityManagerInterface::class);
         self::getContainer()->get(GitHubCredentials::class)->store('octocat', 'octocat-oauth-token', 'read:user,user:email,public_repo');
-        $em->persist(new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es'));
+        $em->persist($project = new Project('php/doc-es', 'php/doc-en', 'php/doc-es', 'en', 'es'));
         $em->flush();
 
         $client->loginUser(new User('octocat', admin: true));
 
-        // 1. Pick the file in the revcheck list
-        $crawler = $client->request('GET', '/projects');
+        // 1. Pick the file in the revcheck list (a lazy turbo-frame of /projects)
+        $crawler = $client->request('GET', '/projects/'.$project->getId().'/revcheck');
         $client->submit($crawler->selectButton('features/http-auth.xml')->form());
         $crawler = $client->followRedirect();
         self::assertSelectorTextContains('h1', '[Manuel] Mise à jour de features/http-auth.xml');
@@ -230,7 +230,7 @@ final class TranslationWorkflowTest extends WebTestCase
         self::assertStringContainsString('Sync `features/http-auth.xml` with php/doc-en@bbbbbbb', $body['body']);
 
         // 3. Picking it again: the published work is kept, a fresh manual issue starts
-        $crawler = $client->request('GET', '/projects');
+        $crawler = $client->request('GET', '/projects/'.$project->getId().'/revcheck');
         $client->submit($crawler->selectButton('features/http-auth.xml')->form());
         self::assertSame(2, $em->getRepository(SynchronizationIssue::class)->count([]));
     }

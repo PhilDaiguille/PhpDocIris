@@ -12,6 +12,7 @@ framework:
             transitions:
                 analyze: { from: detected, to: analyzed }
                 skip: { from: analyzed, to: no_change_needed }
+                resume: { from: no_change_needed, to: detected } # work again after all (sync autopilot)
                 translate: { from: analyzed, to: translated }
                 request_review: { from: translated, to: review_required }
                 approve: { from: review_required, to: approved }

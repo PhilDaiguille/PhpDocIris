@@ -1,13 +1,14 @@
 {% props status %}
-{% set colors = {
-    detected: 'bg-php-light text-php-grey',
-    analyzed: 'bg-php-medium text-white',
-    no_change_needed: 'bg-gray-200 text-gray-700',
-    translated: 'bg-php-dark text-white',
-    review_required: 'bg-amber-100 text-amber-900',
-    approved: 'bg-green-100 text-green-900',
-    rejected: 'bg-[#f9ecf2] text-[#660000]',
-    published: 'bg-php-magenta text-white',
-    merged: 'bg-green-700 text-white',
+{% set styles = {
+    detected: ['bg-php-light text-php-grey', 'détectée'],
+    analyzed: ['bg-php-light text-php-dark', 'analysée'],
+    no_change_needed: ['bg-php-light text-gray-700', 'rien à faire'],
+    translated: ['bg-php-light text-php-dark', 'traduite'],
+    review_required: ['bg-amber-100 text-amber-900 ', 'à relire'],
+    approved: ['bg-green-100 text-green-900', 'validée'],
+    rejected: ['bg-[#f9ecf2] text-[#660000]', 'refusée'],
+    published: ['bg-[#f9ecf2] text-php-magenta', 'PR ouverte'],
+    merged: ['bg-green-700 text-white', 'mergée'],
 } %}
-<span class="badge {{ colors[status] ?? 'bg-php-light' }}">{{ status|replace({_: ' '}) }}</span>
+{% set style = styles[status] ?? ['bg-php-light text-php-grey', status|replace({_: ' '})] %}
+<span class="badge {{ style[0] }}">{{ style[1] }}</span>

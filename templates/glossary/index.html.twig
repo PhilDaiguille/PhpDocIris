@@ -3,21 +3,22 @@
 {% block title %}Glossaire — {{ project.targetRepository }}{% endblock %}
 
 {% block body %}
-    <h1>Glossaire {{ project.sourceLanguage }} → {{ project.targetLanguage }} — {{ project.targetRepository }}</h1>
-    <p class="mb-4 px-2 text-sm">Les <strong>termes</strong> sont envoyés au modèle quand le bloc traduit les contient.
+    <a href="{{ path('app_project_index') }}" class="mb-2 ml-2 inline-block text-sm">← Projets</a>
+    <h1>Glossaire {{ project.sourceLanguage }} → {{ project.targetLanguage }} <span class="font-normal text-gray-700">· {{ project.targetRepository }}</span></h1>
+    <p class="-mt-3 mb-6 px-2 max-w-3xl muted">Les <strong>termes</strong> sont envoyés au modèle quand le bloc traduit les contient.
         Les <strong>formulations interdites</strong> sont signalées sur chaque proposition, comme le ferait la CI du dépôt.
         Inutile d'y mettre les identifiants (fonctions, balises, entités) : ils ne sont jamais traduits.</p>
 
-    <form method="post" action="{{ path('app_glossary_import', {id: project.id}) }}" class="mb-4 flex flex-wrap items-center gap-2 px-2">
+    <form method="post" action="{{ path('app_glossary_import', {id: project.id}) }}" class="panel panel-body mb-8 flex flex-wrap items-center gap-3">
         <input type="hidden" name="_token" value="{{ csrf_token('glossary-import') }}">
         <button class="btn btn-secondary">Synchroniser avec le dépôt</button>
-        <span class="text-sm">Lit {{ guide_files|map(f => '<code>' ~ f|e ~ '</code>')|join(', ')|raw }} sur {{ project.targetRepository }}, aussi chaque heure.
+        <span class="flex-1 muted">Lit {{ guide_files|map(f => '<code>' ~ f|e ~ '</code>')|join(', ')|raw }} sur {{ project.targetRepository }}, aussi chaque heure.
             Les entrées du dépôt suivent le dépôt ; celles ajoutées ici ne sont jamais modifiées.</span>
     </form>
 
     {% for kind, label in {term: ['Termes', 'Terme source', 'Traduction imposée'], forbidden: ['Formulations interdites', 'Formulation interdite', 'Remplacement']} %}
         {% set rows = entries|filter(e => e.kind.value == kind) %}
-        <h2 class="px-2">{{ label[0] }} <span class="text-sm font-normal">({{ rows|length }})</span></h2>
+        <h2>{{ label[0] }} <span class="font-normal text-gray-700">({{ rows|length }})</span></h2>
         <div class="mb-8 overflow-x-auto">
             <table>
                 <thead><tr><th scope="col">{{ label[1] }}</th><th scope="col">{{ label[2] }}</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -28,7 +29,7 @@
                             <td>{{ entry.translation }}</td>
                             <td class="text-right">
                                 {% if entry.source or not is_granted('ROLE_ADMIN') %}
-                                    <span class="text-sm" title="Synchronisé : à modifier dans le dépôt">{{ entry.source }}</span>
+                                    <span class="text-xs text-gray-700" title="Synchronisé : à modifier dans le dépôt">{{ entry.source }}</span>
                                 {% else %}
                                     <form method="post" action="{{ path('app_glossary_delete', {id: project.id, entry: entry.id}) }}">
                                         <input type="hidden" name="_token" value="{{ csrf_token('glossary-delete') }}">
@@ -38,7 +39,7 @@
                             </td>
                         </tr>
                     {% else %}
-                        <tr><td colspan="3" class="text-sm">Aucune entrée.</td></tr>
+                        <tr><td colspan="3" class="muted">Aucune entrée.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -47,15 +48,15 @@
 
     {% if is_granted('ROLE_ADMIN') %}
     <section class="panel max-w-xl">
-        <h2 class="mb-0 border-0 bg-transparent">Ajouter une entrée</h2>
+        <h2 class="mb-0 text-base">Ajouter une entrée</h2>
         <div class="panel-body">
             {{ form_start(form, {attr: {class: 'space-y-4'}}) }}
                 {% for child in form %}
                     {% if child.vars.name != '_token' %}
                         <div>
-                            {{ form_label(child, null, {label_attr: {class: 'block text-sm font-semibold'}}) }}
+                            {{ form_label(child, null, {label_attr: {class: 'block text-sm font-medium text-php-grey'}}) }}
                             {{ form_widget(child, {attr: {class: 'field'}}) }}
-                            <div class="mt-1 text-sm text-[#660000]">{{ form_errors(child) }}</div>
+                            <div class="mt-1 text-sm text-[#a00]">{{ form_errors(child) }}</div>
                         </div>
                     {% endif %}
                 {% endfor %}

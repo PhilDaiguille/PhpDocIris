@@ -1,8 +1,8 @@
-{% props label, value, icon = 'lucide:circle' %}
-<div {{ attributes.defaults({class: 'panel'}) }}>
+{% props label, value, icon = 'lucide:circle', highlight = false %}
+<div {{ attributes.defaults({class: 'panel h-full transition-colors duration-150 group-hover:border-php-dark ' ~ (highlight ? '!border-php-dark' : '')}) }}>
     <div class="flex items-center gap-2 px-4 py-2 text-sm font-semibold">
         {{ ux_icon(icon, {class: 'size-4 text-php-dark', 'aria-hidden': 'true'}) }}
         {{ label }}
     </div>
-    <p class="panel-body text-3xl font-bold text-php-dark">{{ value }}</p>
+    <p class="panel-body text-3xl font-bold {{ highlight ? 'text-php-magenta' : 'text-php-dark' }}">{{ value }}</p>
 </div>

@@ -71,6 +71,19 @@ final class SymfonyAiTranslationEngineTest extends TranslationEngineContractTest
         self::assertStringContainsString('CURRENT TRANSLATION:\nel nombre de usuario', $this->sent);
     }
 
+    public function testAGlossaryTermFoundOnlyInAnEntityIsNotSent(): void
+    {
+        // Real failure (php/doc-en#6181): "string => string (no traducir: cadena)" made qwen3 drop &string; for "cadena".
+        $this->createEngine()->translate(new TranslationRequest(
+            'Returns the shared secret as a 32-byte &string;.', new LanguageCode('en'), new LanguageCode('es'),
+            ['string' => 'string (no traducir: cadena)', 'secret' => 'secreto'],
+            previousSource: 'A 32-byte random string.', previousTranslation: 'Una string aleatoria de 32 bytes.',
+        ));
+
+        self::assertStringNotContainsString('- string =>', $this->sent);
+        self::assertStringContainsString('- secret => secreto', $this->sent);
+    }
+
     public function testEchoedDelimitersLabelsAndNoThinkAreRemoved(): void
     {
         $this->answer = "TEXT:\n<<<\n  Hola <varname>x</varname>\n>>> /no_think";

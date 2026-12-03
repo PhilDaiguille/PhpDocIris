@@ -54,6 +54,16 @@ services:
         type: volume
         volume: {}
   ollama:
+    # Low CPU priority (php/database go first) and a RAM cap so a big model can't OOM-kill Postgres on a small VPS.
+    cpu_shares: 256
+    mem_limit: ${OLLAMA_MEM_LIMIT:-2560m}
+    environment:
+      OLLAMA_CONTEXT_LENGTH: 8192
+      OLLAMA_FLASH_ATTENTION: 1
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
     expose:
       - "11434"
     healthcheck:
@@ -95,12 +105,12 @@ services:
     environment:
       - AI_ENDPOINT=http://ollama:11434
       - AI_MODEL=${AI_MODEL:-qwen3:1.7b}
-      - AI_NUM_THREADS=${AI_NUM_THREADS:-4}
+      - AI_NUM_THREADS=${AI_NUM_THREADS:-2}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-17}&charset=${POSTGRES_CHARSET:-utf8}
       - DEFAULT_URI=${DEFAULT_URI:?set DEFAULT_URI to https://your-domain}
       - MERCURE_JWT_ISSUER=${CADDY_MERCURE_JWT_ISSUER:-https://localhost}
       - MERCURE_JWT_SECRET=${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
-      - MERCURE_PUBLIC_URL=${CADDY_MERCURE_PUBLIC_URL:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-443}/.well-known/mercure}
+      - MERCURE_PUBLIC_URL=${CADDY_MERCURE_PUBLIC_URL:-${DEFAULT_URI}/.well-known/mercure} # the browser's URL, behind Traefik
       - MERCURE_PUBLISHER_JWT_KEY=${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       - MERCURE_SUBSCRIBER_JWT_KEY=${CADDY_MERCURE_JWT_SECRET:?set CADDY_MERCURE_JWT_SECRET}
       - MERCURE_TRUSTED_ISSUERS=${CADDY_MERCURE_JWT_ISSUER:-https://localhost}
@@ -143,7 +153,7 @@ services:
     environment:
       - AI_ENDPOINT=http://ollama:11434
       - AI_MODEL=${AI_MODEL:-qwen3:1.7b}
-      - AI_NUM_THREADS=${AI_NUM_THREADS:-4}
+      - AI_NUM_THREADS=${AI_NUM_THREADS:-2}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-17}&charset=${POSTGRES_CHARSET:-utf8}
       - MERCURE_JWT_SECRET=${CADDY_MERCURE_JWT_SECRET:-!ChangeThisMercureHubJWTSecretKey!}
       - MERCURE_URL=${CADDY_MERCURE_URL:-http://php/.well-known/mercure}

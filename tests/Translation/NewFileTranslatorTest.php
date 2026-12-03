@@ -129,4 +129,17 @@ final class NewFileTranslatorTest extends TestCase
         $this->expectException(\DomainException::class);
         $translator->translate("<?xml version=\"1.0\"?>\n<?do-not-translate?>\n<x/>", 'sha', 'me', new LanguageCode('en'), new LanguageCode('es'));
     }
+
+    public function testMangledEntityIsPutBack(): void
+    {
+        // Real qwen3:1.7b answer on intl/transliterator/geterrorcode.xml: "&false;" written "/false;".
+        $source = 'The return type is now <type>int</type> instead of <type class="union"><type>int</type><type>false</type></type>. &false; was never returned.';
+        $answer = 'El tipo de retorno ahora es <type>int</type> en lugar de <type class="union"><type>int</type><type>false</type></type>. /false; nunca se devuelve.';
+
+        self::assertSame(
+            'El tipo de retorno ahora es <type>int</type> en lugar de <type class="union"><type>int</type><type>false</type></type>. &false; nunca se devuelve.',
+            $this->translator(static fn (): string => '')->restoreEntities($source, $answer),
+        );
+        self::assertSame('Devuelve &string; o nada.', $this->translator(static fn (): string => '')->restoreEntities('Returns &string; or nothing.', 'Devuelve string o nada.'));
+    }
 }

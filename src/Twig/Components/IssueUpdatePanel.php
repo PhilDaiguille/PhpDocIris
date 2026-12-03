@@ -32,16 +32,22 @@ final class IssueUpdatePanel
     ) {
     }
 
+    /** @var list<FileTranslationProposal>|null memoized: the template and isBusy() both read it during one render */
+    private ?array $proposals = null;
+
+    /** @var array{0: ?PullRequest}|null memoized (wrapped, since null is a valid answer) */
+    private ?array $pullRequest = null;
+
     /** @return list<FileTranslationProposal> */
     public function getProposals(): array
     {
-        return $this->entityManager->getRepository(FileTranslationProposal::class)
+        return $this->proposals ??= $this->entityManager->getRepository(FileTranslationProposal::class)
             ->findBy(['file' => $this->issue->getFileChanges()->toArray()], ['id' => 'ASC']);
     }
 
     public function getPullRequest(): ?PullRequest
     {
-        return $this->entityManager->getRepository(PullRequest::class)->findOneBy(['issue' => $this->issue], ['id' => 'DESC']);
+        return ($this->pullRequest ??= [$this->entityManager->getRepository(PullRequest::class)->findOneBy(['issue' => $this->issue], ['id' => 'DESC'])])[0];
     }
 
     /** First URL of an error message, to offer it as a link (e.g. "Sync fork"). */

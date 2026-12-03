@@ -15,6 +15,12 @@ final class MarkupValidator
 
     private const array TEXT_CONTAINERS = ['para', 'simpara', 'term', 'title', 'titleabbrev', 'refpurpose', 'refname', 'member', 'entry', 'literallayout', 'programlisting', 'screen', 'seg', 'segtitle', 'synopsis'];
 
+    /**
+     * php/doc writes a type either way: <type>array</type> or &array; (the ES file often uses the other form than EN).
+     * Only these keywords: their entities exist in every php/doc language.
+     */
+    private const string TYPES = 'array|string|int|float|bool|mixed|callable|object|iterable|resource|void';
+
     /** Frequent English function words: rare in other languages' prose. */
     private const array ENGLISH_STOPWORDS = ['the', 'and', 'is', 'are', 'with', 'of', 'to', 'this', 'that', 'which', 'for', 'be', 'an', 'it', 'by', 'from', 'will', 'can', 'not', 'or', 'as'];
 
@@ -41,8 +47,9 @@ final class MarkupValidator
             'entités' => '/&[\w.:-]+;/',
             'identifiants' => '#<('.self::IDENTIFIER_TAGS.')(?:\s[^>]*)?>.*?</\1>#s',
         ] as $label => $pattern) {
-            $missing = $this->diffMultiset($this->all($pattern, $source), $this->all($pattern, $translation));
-            $extra = $this->diffMultiset($this->all($pattern, $translation), $this->all($pattern, $source));
+            [$from, $to] = [$this->sameTypeForm($source), $this->sameTypeForm($translation)];
+            $missing = $this->diffMultiset($this->all($pattern, $from), $this->all($pattern, $to));
+            $extra = $this->diffMultiset($this->all($pattern, $to), $this->all($pattern, $from));
             if ($missing || $extra) {
                 $errors[] = \sprintf('%s modifié(e)s — manquant : %s ; en trop : %s', ucfirst($label), implode(' ', $missing) ?: '∅', implode(' ', $extra) ?: '∅');
             }
@@ -124,6 +131,14 @@ final class MarkupValidator
         $walk($document->documentElement, '');
 
         return $skeleton;
+    }
+
+    /** <type>array</type> ⇒ &array;, <constant>null</constant> ⇒ &null; (same rendering in the manual). */
+    private function sameTypeForm(string $text): string
+    {
+        $text = (string) preg_replace('#<type>('.self::TYPES.'|null|false|true)</type>#', '&$1;', $text);
+
+        return (string) preg_replace('#<constant>(null|false|true)</constant>#', '&$1;', $text);
     }
 
     private function strayLessThan(string $text): int

@@ -45,6 +45,23 @@ Layers per context: `Domain/` (entities, value objects, interfaces — no framew
 ## AI configuration
 - `.env`: `AI_MODEL` (default `qwen3:1.7b`), `AI_ENDPOINT`, `AI_TEMPERATURE`, `AI_THINK` (false = skip Qwen3 reasoning), `AI_TIMEOUT` (scoped `ollama.client`), `TRANSLATION_ENGINE` (`symfony_ai` | `fake`).
 - Default model `qwen3:1.7b` (`app:ai:benchmark`, `docs/benchmarks/`: all blocks applied, ~2–6 s/block on CPU). qwen3:4b: slower and often answers in English.
+  2026-12-03 run (6 cases, 9 blocks, after the entity fix below): qwen3:1.7b 9/9 in 8 s, 2.0 GB RAM = kept; qwen2.5:1.5b 9/9 in 14 s, 1.4 GB
+  (the lightest option, its invented markup is now rejected by `MarkupValidator`); granite4:tiny-h 8/9 at 4.7 GB; granite4:micro, ministral-3:3b,
+  gemma3:4b, llama3.2:3b: slower and heavier for no gain.
+  Successors tried: qwen3.5:0.8b 8/9 2.3 GB, qwen3.5:2b 7/9 3.4 GB, qwen3.5:4b 8/9 49 s 4.3 GB (multimodal, heavier); qwen3.6 starts at 27B.
+- Fewer model calls (where the time goes: ~2 s model load after idle, ~4 ms/prompt token, ~16 ms/generated token, cached system prompt):
+  EN whitespace-only changes keep the translation, and an identical block in several files of one issue is translated once
+  (`FileUpdater::$done`, emptied per Messenger message by `kernel.reset`).
+- A missing entity written as a bare word ("string" for `&string;`) is put back by `FileUpdater::restoreEntities()` before validation.
+- Same type, two spellings: `<type>array</type>` ≡ `&array;` (and `<constant>null</constant>` ≡ `&null;`) for `MarkupValidator`.
+  A tag renamed by EN (`<para>` → `<simpara>`) is renamed in the answer (`FileUpdater::renameTags()`).
+  A block where EN added paragraphs/rows is split by PHP and translated part by part when the model merges them.
+- `UpdateRegionFinder` aligns EN-old/EN-new with the full line diff (not anchors: twin changelog rows got paired) and slides
+  inserted blocks to their XML boundaries (`<row>…</row>`, not `<entry>…</row><row>`). The old anchor alignment silently dropped added paragraphs.
+- CSS is loaded with `<link>` in `base.html.twig`, never `import '….css'` in JS: AssetMapper makes it a `data:` module the CSP blocks, killing all JS
+  (Live Components, Mercure…). importmap scripts carry `data-turbo-eval="false"` (a Turbo visit would re-run them with a stale nonce).
+- EN blocks without prose (e.g. a sentence replaced by an entity) are copied without calling the model (`FileUpdater`).
+- Ollama runs lean (`compose.yaml`): 1 model loaded, unloaded after 10 min idle, q8 KV cache + 8k context, `cpus: AI_NUM_THREADS`.
   qwen2.5:1.5b invented markup, qwen3:0.6b reflows lines, gemma3:1b answered in English (now caught by `MarkupValidator`).
 - `AI_NUM_THREADS` (default 4) is critical: llama.cpp uses all cores by default and, in Docker/VPS, generation drops to ~0.5 tok/s (vs ~90).
 - Change model on the same provider: only `AI_MODEL` (then `docker compose run --rm ollama-pull`).
@@ -118,20 +135,28 @@ are status `do_not_translate` and never sent to the model. Model output is sanit
 re-indented and re-wrapped at 80 columns (`Indentation`); `MarkupValidator` also rejects stray `<`, echoed delimiters and English output.
 Style rules live in the project glossary (`GlossaryEntry::kind`: `term` ⇒ sent to the model, only when the block contains it;
 `forbidden` ⇒ `StyleChecker` warnings on generated/edited proposals, port of php/doc-fr CI `check-style-fr.mjs`), edited on
-`/projects/{id}/glossary`. `StyleGuide::sync` (button + hourly in `SyncAllProjectsHandler`) mirrors the target repo's `TRADUCTIONS.txt`
+`/projects/{id}/glossary`. `StyleGuide::sync` (button + every sync in `SyncAllProjectsHandler`) mirrors the target repo's `TRADUCTIONS.txt`
 (doc-fr `INTERDIT`) / `diccionario.md` (doc-es vocabulary + `❌` errors, not "Vocabulario específico"): entries with a `source` follow the
 repo (added/updated/removed, not deletable on the site); site entries (`source` null) win on the same term and are never touched.
-Also done: hourly `SyncAllProjects` (`src/Schedule.php`, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
+Also done: `SyncAllProjects` every 15 min (`src/Schedule.php`, ~200 GitHub calls per sync for doc-es, consumed by the worker via `scheduler_default`; skipped without `GITHUB_TOKEN`),
 issues missing from GitHub's open list get `closedAt` and are hidden from lists, glossary UI `/projects/{id}/glossary`
 (`GlossaryEntry`, sent with every request). `/projects` shows every revcheck list (`RevcheckClient::fileLists`) + `img-status-lang.php`;
 import also refreshes our published PRs (`PullRequestStateRefresher`), merged ⇒ workflow place `merged`. Test env cache = array. The old segment flow (`Translation`, `TranslateSegment`, `TranslationReview`) was removed.
 Also done: publish refuses when the target file changed upstream since generation (read at the base sha, never overwrite);
 `FileTranslationProposal::generatedContent` ⇒ dashboard "quality per model" (approved / hand-corrected); `/runs` (TranslationRun history +
-`failed` transport, retry/drop); `OllamaHealth` banner (Ollama down / AI_MODEL not pulled); `Project::autoGenerate` (sync generates new
-update-only issues, status `detected` only); `app:ai:benchmark` (real cases in `tests/fixtures/benchmark/`, reports in `docs/benchmarks/`);
+`failed` transport, retry/drop); `OllamaHealth` banner (Ollama down / AI_MODEL not pulled); `Project::autoGenerate` (see `IssueAutopilot` below); `app:ai:benchmark` (real cases in `tests/fixtures/benchmark/`, reports in `docs/benchmarks/`);
 `.ent` files align on `<!ENTITY name` anchors and skip the XML document check; daily `database-backup` in `compose.prod.yaml`.
 The old "Phase 3" (segment parsers) is dropped: anchor-aligned block updates replaced it. PRs go through the Git Data API, the prod image needs no `git`.
 Security: `nelmio/security-bundle` (CSP enforce with script nonce — any inline `<script>` needs `nonce="{{ csp_nonce('script') }}"`,
 new external origins go in `config/packages/nelmio_security.yaml`; clickjacking DENY, nosniff, referrer/permissions policy), logout with CSRF
 (`logout_path()`), HSTS from Caddy in prod, `compose.prod.yaml` requires the secrets (`:?`) and `SYMFONY_TRUSTED_HOSTS`.
+Sync autopilot (`IssueAutopilot`, after every import, all projects): issues whose files are all up to date or handled by
+someone else's PR go to `no_change_needed` (proposals dropped) and `resume` to `detected` if work comes back; proposals are stale
+when the EN head moved since generation (`FileTranslationProposal::enHeadRevision`) or the translation changed on GitHub ⇒ warning,
+or regenerated in autonomous mode unless a reviewer hand-edited one. Autonomous mode: generates `detected` issues incl. new files
+(Maintainer = clicking login, else first `ADMIN_GITHUB_LOGINS`; none ⇒ new files wait), retries a failed generation once (2 `TranslationRun`s max).
+Live issue page: `IssueChangePublisher` (Doctrine onFlush/postFlush) publishes a bare "refresh" on Mercure topic `issue/{id}` whenever an
+issue, file, proposal or PR changes (worker included); `live_refresh_controller.js` subscribes (`mercure()` Twig, which uses the
+Mercure 1.0 `match=` parameter: the hub rejects `topic=`) and re-renders `IssueUpdatePanel`; its `data-poll` (5 s) is only a fallback.
+Behind Coolify `MERCURE_PUBLIC_URL` must be the browser URL (`DEFAULT_URI/.well-known/mercure`).
 Next: VPS deployment, doc-fr in production, see `ROADMAP.md`.

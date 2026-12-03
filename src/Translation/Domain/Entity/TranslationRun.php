@@ -24,7 +24,8 @@ class TranslationRun
     private ?string $error = null;
 
     public function __construct(
-        #[ORM\ManyToOne, ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+        // EAGER: /runs shows the issue of each run (joined, not one query per run)
+        #[ORM\ManyToOne(fetch: 'EAGER'), ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
         private ?SynchronizationIssue $issue,
         #[ORM\Column(length: 100)]
         private string $engine,

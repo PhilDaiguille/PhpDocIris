@@ -29,6 +29,16 @@ final class MarkupValidatorTest extends TestCase
         self::assertStringContainsString('<varname>AUTH_TYPE</varname>', implode("\n", $errors));
     }
 
+    public function testATypeWrittenAsTagOrEntityIsTheSame(): void
+    {
+        $validator = new MarkupValidator();
+        $en = 'An associative <type>array</type>, or <constant>null</constant>.';
+
+        self::assertSame([], $validator->validateRegion($en, 'Un &array; asociativo, o &null;.'));
+        self::assertNotSame([], $validator->validateRegion($en, 'Un &string; asociativo, o &null;.'), 'Another type is still an error');
+        self::assertNotSame([], $validator->validateRegion('A <type>Foo</type> object.', 'Un objeto &Foo;.'), 'Only PHP type keywords');
+    }
+
     public function testDocumentValidationIgnoresPhpDocEntitiesButCatchesBrokenXml(): void
     {
         $validator = new MarkupValidator();

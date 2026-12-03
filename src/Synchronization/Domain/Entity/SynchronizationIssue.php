@@ -41,8 +41,9 @@ class SynchronizationIssue
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $closedAt = null;
 
+    // EAGER: lists call getKind() on every issue; Doctrine loads all their files in one batched IN query instead of one per issue
     /** @var Collection<int, FileChange> */
-    #[ORM\OneToMany(targetEntity: FileChange::class, mappedBy: 'issue', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: FileChange::class, mappedBy: 'issue', cascade: ['persist'], fetch: 'EAGER', orphanRemoval: true)]
     private Collection $fileChanges;
 
     public function __construct(

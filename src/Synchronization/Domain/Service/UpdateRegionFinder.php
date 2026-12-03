@@ -24,7 +24,9 @@ final class UpdateRegionFinder
         [$old, $new, $tr] = [explode("\n", $enOld), explode("\n", $enNew), explode("\n", $es)];
 
         $toTranslation = $this->matchAnchors($old, $tr);
-        $toNew = $this->matchAnchors($old, $new);
+        // EN-old → EN-new: the full line diff, not anchors only. Two changelog rows have the same anchors
+        // (<row><entry>8.0.0</entry>…): matched on markup alone, a new row got paired with an old one.
+        $toNew = $this->unchangedLines($old, $new);
         // usable anchors: present in the three files
         $anchors = array_values(array_filter(array_keys($toTranslation), static fn (int $i): bool => isset($toNew[$i])));
 
@@ -112,6 +114,80 @@ final class UpdateRegionFinder
     }
 
     /**
+     * @param list<string> $old
+     * @param list<string> $new
+     *
+     * @return array<int, int> line index in $old => same line in $new
+     */
+    private function unchangedLines(array $old, array $new): array
+    {
+        $map = [];
+        $i = 0;
+        $j = 0;
+        foreach ($this->lineDiff($old, $new) as [, $type]) {
+            match ($type) {
+                Differ::OLD => $map[$i++] = $j++,
+                Differ::REMOVED => ++$i,
+                Differ::ADDED => ++$j,
+                default => null,
+            };
+        }
+
+        return $map;
+    }
+
+    /**
+     * Line diff where an inserted block may slide (same diff, the lines around it repeat) to its XML boundaries:
+     * the LCS puts a new changelog row as "<entry>…</row><row>" after a "<row>"; the block that starts with the
+     * least indented opening tag is the whole "<row>…</row>".
+     *
+     * @param list<string> $old
+     * @param list<string> $new
+     *
+     * @return list<array{mixed, int}>
+     */
+    private function lineDiff(array $old, array $new): array
+    {
+        $ops = new Differ(new DiffOnlyOutputBuilder())->diffToArray($old, $new);
+        $count = \count($ops);
+        for ($start = 0; $start < $count; ++$start) {
+            if (Differ::ADDED !== $ops[$start][1] || ($start > 0 && Differ::REMOVED === $ops[$start - 1][1])) {
+                continue;
+            }
+            $end = $start;
+            while ($end < $count && Differ::ADDED === $ops[$end][1]) {
+                ++$end;
+            }
+            if ($end < $count && Differ::REMOVED === $ops[$end][1]) {
+                $start = $end;
+                continue; // a replacement, not a pure insertion
+            }
+            [$up, $down] = [0, 0];
+            while ($start - $up > 0 && Differ::OLD === $ops[$start - $up - 1][1] && $ops[$start - $up - 1][0] === $ops[$end - $up - 1][0]) {
+                ++$up;
+            }
+            while ($end + $down < $count && Differ::OLD === $ops[$end + $down][1] && $ops[$end + $down][0] === $ops[$start + $down][0]) {
+                ++$down;
+            }
+            $best = 0;
+            $bestScore = null;
+            for ($shift = -$up; $shift <= $down; ++$shift) {
+                $first = (string) $ops[$start + $shift][0];
+                $score = [\strlen($first) - \strlen(ltrim($first)), str_starts_with(ltrim($first), '</') ? 1 : 0, abs($shift)];
+                if (null === $bestScore || $score < $bestScore) {
+                    [$best, $bestScore] = [$shift, $score];
+                }
+            }
+            for ($k = $start - $up; $k < $end + $down; ++$k) {
+                $ops[$k][1] = $k >= $start + $best && $k < $end + $best ? Differ::ADDED : Differ::OLD;
+            }
+            $start = $end + $down - 1;
+        }
+
+        return $ops;
+    }
+
+    /**
      * Changed line ranges [start, end) in EN-old (end == start for a pure insertion).
      *
      * @param list<string> $old
@@ -124,7 +200,7 @@ final class UpdateRegionFinder
         $blocks = [];
         $i = 0;
         $current = null;
-        foreach (new Differ(new DiffOnlyOutputBuilder())->diffToArray($old, $new) as [, $type]) {
+        foreach ($this->lineDiff($old, $new) as [, $type]) {
             if (Differ::OLD === $type) {
                 if (null !== $current) {
                     $blocks[] = $current;

@@ -9,3 +9,6 @@ when@prod:
     framework:
         asset_mapper:
             missing_import_mode: warn
+            # asset-map:compile writes .br/.zst/.gz next to each file at max level; Caddy serves them (file_server precompressed)
+            precompress:
+                format: ['brotli', 'zstandard', 'gzip']

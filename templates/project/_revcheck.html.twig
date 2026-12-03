@@ -1,0 +1,52 @@
+{% set lang = project.targetLanguage|lower %}
+{% set categories = [
+    {key: 'outdated', title: 'À mettre à jour', page: 'files', action: 'Mettre à jour', help: "Traduits, mais l'anglais a changé depuis la révision indiquée dans EN-Revision."},
+    {key: 'untranslated', title: 'Pas encore traduits', page: 'missfiles', action: 'Traduire', help: 'Présents en anglais, absents de la traduction.'},
+    {key: 'noRevision', title: 'Sans EN-Revision', page: 'misstags', action: 'Vérifier', help: "Traduits, mais sans en-tête EN-Revision : impossible de savoir s'ils sont à jour."},
+    {key: 'brokenXml', title: 'XML cassé', page: 'brokenfiles', help: 'Ne se lisent pas comme du XML : le build du manuel peut échouer. À corriger à la main en priorité.'},
+    {key: 'notInEn', title: 'Absents en EN', page: 'oldfiles', help: 'Encore dans la traduction mais supprimés ou déplacés en anglais : à retirer à la main.'},
+    {key: 'doNotTranslate', title: 'Ne pas traduire', page: 'donottranslate', help: 'Marqués <?do-not-translate?> en anglais : rien à faire.'},
+] %}
+
+<turbo-frame id="revcheck-{{ project.id }}">
+    {% if lists is not null %}
+        <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_1fr]">
+            <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer" class="plain">
+                <img src="{{ image }}" alt="État de la traduction {{ project.targetLanguage }} selon doc.php.net (à jour, obsolètes, manquants, sans EN-Revision), ouvre revcheck dans un nouvel onglet" class="w-full" loading="lazy" width="1024" height="576">
+            </a>
+            <div>
+                <p class="mb-3 muted">Fichiers relevés par <a href="https://doc.php.net/revcheck.php?lang={{ lang }}" target="_blank" rel="noopener noreferrer">revcheck</a> (mis à jour quelques fois par jour). Un clic sur un fichier le traite sans issue GitHub : vérification de révision, PR existantes, génération et revue (PR sans « Closes »).</p>
+                {% for category in categories %}
+                    {% set files = lists[category.key] %}
+                    <details class="mb-2 rounded-php border border-php-page" {{ category.action is defined and files|length > 0 and loop.index <= 2 ? 'open' }}>
+                        <summary class="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-php-grey">
+                            {{ category.title }} <span class="badge {{ files|length > 0 ? 'bg-php-dark text-white' : 'bg-php-light text-gray-700' }}">{{ files|length }}</span>
+                        </summary>
+                        <div class="px-3 pb-3">
+                            <p class="mb-2 muted">{{ category.help }} <a href="https://doc.php.net/revcheck.php?p={{ category.page }}&amp;lang={{ lang }}" target="_blank" rel="noopener noreferrer">Voir sur revcheck</a></p>
+                            <ul class="flex flex-wrap gap-2">
+                                {% for path, detail in files %}
+                                    <li>
+                                        {% if category.action is defined %}
+                                            <form method="post" action="{{ path('app_project_start_file', {id: project.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('project-start-file') }}">
+                                                <input type="hidden" name="path" value="{{ path }}">
+                                                <button class="btn btn-secondary font-mono text-xs" title="{{ category.action }} {{ path }}">{{ path }}</button>
+                                            </form>
+                                        {% else %}
+                                            <a href="https://github.com/{{ project.targetRepository }}/blob/HEAD/{{ path }}" target="_blank" rel="noopener noreferrer" class="font-mono text-xs">{{ path }}</a>{% if detail %} <span class="text-xs">— {{ detail }}</span>{% endif %}
+                                        {% endif %}
+                                    </li>
+                                {% else %}
+                                    <li class="muted">Aucun fichier (ou revcheck injoignable).</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </details>
+                {% endfor %}
+            </div>
+        </div>
+    {% else %}
+        <p class="muted">revcheck ne couvre que les traductions officielles php/doc-*.</p>
+    {% endif %}
+</turbo-frame>

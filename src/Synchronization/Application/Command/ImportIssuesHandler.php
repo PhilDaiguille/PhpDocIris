@@ -11,10 +11,9 @@ use App\Repository\Infrastructure\GitHub\GitHubTokenContext;
 use App\Shared\Infrastructure\Security\GitHubCredentials;
 use App\Synchronization\Application\Service\RelatedPullRequestFinder;
 use App\Synchronization\Application\Service\RevisionChecker;
-use App\Synchronization\Domain\Entity\FileRevisionStatus;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Synchronization\Domain\Service\SyncIssueBodyParser;
-use App\Translation\Application\Service\IssueUpdateStarter;
+use App\Translation\Application\Service\IssueAutopilot;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -34,7 +33,7 @@ final readonly class ImportIssuesHandler
         private GitHubTokenContext $tokens,
         private GitHubCredentials $credentials,
         private PullRequestStateRefresher $pullRequests,
-        private IssueUpdateStarter $starter,
+        private IssueAutopilot $autopilot,
     ) {
     }
 
@@ -57,9 +56,7 @@ final readonly class ImportIssuesHandler
             $result = $this->tokens->actAs($this->credentials->tokenFor($login), fn (): array => $this->import($project));
             $project->recordSync(null);
             $this->entityManager->flush();
-            if ($project->isAutoGenerate()) {
-                $this->autoGenerate($project, $login ?? '');
-            }
+            $this->autopilot->run($project, $login ?? '');
 
             return $result;
         } catch (HttpExceptionInterface $httpException) {
@@ -131,19 +128,5 @@ final readonly class ImportIssuesHandler
         $this->entityManager->flush();
 
         return ['created' => $created, 'updated' => $updated];
-    }
-
-    /**
-     * Autonomous mode, updates only: a new file needs a human Maintainer in its header.
-     * Only never-generated issues ("detected"): a failed generation is not retried every hour.
-     */
-    private function autoGenerate(Project $project, string $actingLogin): void
-    {
-        foreach ($this->entityManager->getRepository(SynchronizationIssue::class)->findBy(['project' => $project, 'status' => 'detected', 'closedAt' => null]) as $issue) {
-            $statuses = $issue->getFileChanges()->map(static fn ($f): ?FileRevisionStatus => $f->getRevisionStatus())->toArray();
-            if (\in_array(FileRevisionStatus::Outdated, $statuses, true) && !\in_array(FileRevisionStatus::Untranslated, $statuses, true)) {
-                $this->starter->start($issue, $actingLogin);
-            }
-        }
     }
 }

@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Synchronization\Infrastructure\PhpNet;
 
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Contracts\Cache\CacheInterface;
-use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -19,7 +18,7 @@ final readonly class RevcheckClient
     public function __construct(
         #[Autowire(service: 'php_doc.client')]
         private HttpClientInterface $client,
-        private CacheInterface $cache,
+        private CacheItemPoolInterface $cache,
         private LoggerInterface $logger,
     ) {
     }
@@ -51,20 +50,24 @@ final readonly class RevcheckClient
      */
     public function fileLists(string $language): array
     {
-        // "Untranslated files" shows one directory at a time: read them all.
+        // Two waves of parallel requests: the six lists, then every "Untranslated files" directory (one page each).
+        [$first, $outdated, $noRevision, $notInEn, $brokenXml, $doNotTranslate] = $this->pages(array_map(
+            static fn (string $page): array => [$language, $page, null],
+            ['missfiles', 'files', 'misstags', 'oldfiles', 'brokenfiles', 'donottranslate'],
+        ));
+        $dirs = $this->parseDirectories($first);
         $untranslated = [];
-        $first = $this->page($language, 'missfiles');
-        foreach ($this->parseDirectories($first) ?: [null] as $dir) {
-            $untranslated += $this->parseFileTable(null === $dir ? $first : $this->page($language, 'missfiles', $dir));
+        foreach ([] === $dirs ? [$first] : $this->pages(array_map(static fn (string $dir): array => [$language, 'missfiles', $dir], $dirs)) as $html) {
+            $untranslated += $this->parseFileTable($html);
         }
 
         return [
-            'outdated' => array_fill_keys($this->outdatedFiles($language), ''),
-            'noRevision' => $this->parseFileTable($this->page($language, 'misstags')),
+            'outdated' => array_fill_keys($this->parseOutdatedFiles($outdated), ''),
+            'noRevision' => $this->parseFileTable($noRevision),
             'untranslated' => $untranslated,
-            'notInEn' => $this->parseFileTable($this->page($language, 'oldfiles')),
-            'brokenXml' => $this->parseFileTable($this->page($language, 'brokenfiles'), detailColumn: 1),
-            'doNotTranslate' => $this->parseFileTable($this->page($language, 'donottranslate')),
+            'notInEn' => $this->parseFileTable($notInEn),
+            'brokenXml' => $this->parseFileTable($brokenXml, detailColumn: 1),
+            'doNotTranslate' => $this->parseFileTable($doNotTranslate),
         ];
     }
 
@@ -74,23 +77,51 @@ final readonly class RevcheckClient
     }
 
     /** A revcheck page, cached 1 h; '' when doc.php.net is unreachable. */
-    private function page(string $language, string $page, ?string $dir = null): string
+    private function page(string $language, string $page): string
     {
-        $query = ['p' => $page, 'lang' => strtolower($language)] + (null === $dir ? [] : ['dir' => $dir]); // revcheck uses "pt_br"
+        return $this->pages([[$language, $page, null]])[0];
+    }
 
-        return $this->cache->get('revcheck_'.hash('xxh128', http_build_query($query)), function (ItemInterface $item) use ($query): string {
-            try {
-                $html = $this->client->request('GET', '/revcheck.php', ['query' => $query])->getContent();
-            } catch (ExceptionInterface $exception) {
-                $item->expiresAfter(60); // retry soon, don't hammer
-                $this->logger->warning('revcheck unavailable: {error}', ['error' => $exception->getMessage()]);
-
-                return '';
+    /**
+     * Revcheck pages, cached 1 h; '' when doc.php.net is unreachable.
+     * Cache misses are all requested before any is read, so HttpClient fetches them concurrently.
+     *
+     * @param list<array{string, string, ?string}> $pages [language, page, directory]
+     *
+     * @return list<string> in the same order
+     */
+    private function pages(array $pages): array
+    {
+        $queries = [];
+        $responses = [];
+        foreach ($pages as [$language, $page, $dir]) {
+            $query = ['p' => $page, 'lang' => strtolower($language)] + (null === $dir ? [] : ['dir' => $dir]); // revcheck uses "pt_br"
+            $queries['revcheck_'.hash('xxh128', http_build_query($query))] = $query;
+        }
+        $items = iterator_to_array($this->cache->getItems(array_keys($queries)));
+        foreach ($items as $key => $item) {
+            if (!$item->isHit()) {
+                try {
+                    $responses[$key] = $this->client->request('GET', '/revcheck.php', ['query' => $queries[$key]]); // not read yet
+                } catch (ExceptionInterface $exception) {
+                    $responses[$key] = $exception;
+                }
             }
-            $item->expiresAfter(3600); // revcheck itself is regenerated a few times a day
+        }
+        foreach ($responses as $key => $response) {
+            try {
+                if ($response instanceof ExceptionInterface) {
+                    throw $response;
+                }
+                $items[$key]->set($response->getContent())->expiresAfter(3600); // revcheck itself is regenerated a few times a day
+            } catch (ExceptionInterface $exception) {
+                $items[$key]->set('')->expiresAfter(60); // retry soon, don't hammer
+                $this->logger->warning('revcheck unavailable: {error}', ['error' => $exception->getMessage()]);
+            }
+            $this->cache->save($items[$key]);
+        }
 
-            return $html;
-        });
+        return array_map(static fn (string $key): string => (string) $items[$key]->get(), array_keys($queries));
     }
 
     /**

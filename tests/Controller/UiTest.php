@@ -9,7 +9,9 @@ use App\Shared\Infrastructure\Security\User;
 use App\Synchronization\Application\Command\ImportIssues;
 use App\Synchronization\Domain\Entity\FileChangeType;
 use App\Synchronization\Domain\Entity\SynchronizationIssue;
+use App\Translation\Domain\Entity\FileTranslationProposal;
 use App\Translation\Domain\Entity\TranslationRun;
+use App\Twig\Components\IssueUpdatePanel;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -60,10 +62,10 @@ final class UiTest extends WebTestCase
         $this->client->request('GET', '/');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Dashboard');
+        self::assertSelectorTextContains('h1', 'Tableau de bord');
         self::assertAnySelectorTextContains('td', '#1657');
         // No real network in tests: revcheck is unreachable, the page still renders and says so.
-        self::assertSelectorTextContains('h2', 'Où en est php/doc-es');
+        self::assertAnySelectorTextContains('h2', 'Où en est php/doc-es');
         self::assertAnySelectorTextContains('p', 'résumé indisponible');
         self::assertSelectorExists('img[src="https://doc.php.net/img-status-all.php"][alt]');
     }
@@ -92,6 +94,17 @@ final class UiTest extends WebTestCase
         $this->client->submit($crawler->selectButton('Supprimer')->form());
         $this->client->followRedirect();
         self::assertSelectorTextContains('main', 'Aucune tâche en échec');
+    }
+
+    public function testNoCssIsImportedFromJsBecauseTheCspBlocksTheDataModulesThatWouldKillAllScripts(): void
+    {
+        $this->client->loginUser(new User('octocat', admin: true));
+        $this->client->request('GET', '/');
+
+        self::assertStringNotContainsString('data:application/javascript', (string) $this->client->getResponse()->getContent());
+        self::assertSelectorExists('link[rel="stylesheet"][href*="/styles/app"]');
+        self::assertSelectorExists('link[rel="stylesheet"][href*="live.min"]');
+        self::assertSelectorNotExists('script:not([src]):not([data-turbo-eval="false"])', 'Turbo would re-run inline scripts with a new nonce: CSP violation');
     }
 
     public function testAutonomousModeIsToggledPerProject(): void
@@ -325,6 +338,52 @@ final class UiTest extends WebTestCase
         self::assertSame(['ROLE_USER'], $provider->loadUserByIdentifier('reviewer')->getRoles());
         $this->expectException(\Symfony\Component\Security\Core\Exception\UserNotFoundException::class);
         $provider->loadUserByIdentifier('stranger');
+    }
+
+    public function testRevcheckListsLoadInALazyFrameSoTheProjectsPageNeverWaitsForDocPhpNet(): void
+    {
+        $project = $this->createIssue()->getProject();
+        $this->client->loginUser(new User('octocat', admin: true));
+
+        $this->client->request('GET', '/projects');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists(\sprintf('turbo-frame#revcheck-%d[loading="lazy"][src="/projects/%d/revcheck"]', $project->getId(), $project->getId()));
+
+        // No real network in tests: revcheck is unreachable, the frame still renders and says so.
+        $this->client->request('GET', '/projects/'.$project->getId().'/revcheck');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('turbo-frame#revcheck-'.$project->getId());
+        self::assertAnySelectorTextContains('li', 'Aucun fichier (ou revcheck injoignable)');
+    }
+
+    public function testTheIssuePanelFollowsTheWorkerOnEachPoll(): void
+    {
+        $issue = $this->createIssue();
+        $proposal = new FileTranslationProposal($issue->getFileChanges()->first());
+        $this->em->persist($proposal);
+        $this->em->flush();
+
+        $panel = $this->createLiveComponent(IssueUpdatePanel::class, ['issue' => $issue], $this->client)->actingAs(new User('octocat', admin: true));
+        $html = (string) $panel->render();
+        self::assertStringContainsString('data-poll', $html, 'Busy: the panel polls.');
+        self::assertStringContainsString("En file d'attente (n° 1)", $html);
+        self::assertStringContainsString('Fichiers traités : 0/1', $html);
+        self::assertStringContainsString('<h1', $html, 'The header (status badge) re-renders with the panel.');
+
+        // The worker moves on (another process in real life): the next poll shows it.
+        $proposal->start('<simpara>x</simpara>');
+        $proposal->progress(1, 3);
+
+        $this->em->flush();
+        self::assertStringContainsString('bloc 2/3', (string) $panel->refresh()->render());
+
+        $proposal = $this->em->find(FileTranslationProposal::class, $proposal->getId()); // refresh() is a real request: the kernel reset detached it
+        $proposal->fail('Échec : Ollama injoignable');
+
+        $this->em->flush();
+        $html = (string) $panel->refresh()->render();
+        self::assertStringNotContainsString('data-poll', $html, 'Done: polling stops.');
+        self::assertStringContainsString('Ollama injoignable', $html);
     }
 
     public function testAnInvalidRepositoryLinkIsRejected(): void

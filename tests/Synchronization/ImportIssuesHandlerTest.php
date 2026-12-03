@@ -19,7 +19,7 @@ use App\Synchronization\Domain\Entity\SynchronizationIssue;
 use App\Synchronization\Domain\Service\RevisionHeaderParser;
 use App\Synchronization\Domain\Service\SyncIssueBodyParser;
 use App\Synchronization\Infrastructure\Diff\LineDiffer;
-use App\Translation\Application\Service\IssueUpdateStarter;
+use App\Translation\Application\Service\IssueAutopilot;
 use App\Translation\Domain\Entity\FileTranslationProposal;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
@@ -61,7 +61,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
 
         $tokens = new GitHubTokenContext();
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueAutopilot::class));
         $handler(new ImportIssues((int) $project->getId()));
 
         $em->clear();
@@ -82,7 +82,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         self::getContainer()->get(GitHubCredentials::class)->store('octocat', 'user-token', 'read:user,public_repo');
         $tokens = new GitHubTokenContext('fallback-token');
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueAutopilot::class));
 
         self::assertSame(['created' => 2, 'updated' => 0], $handler(new ImportIssues((int) $project->getId(), 'octocat')));
         self::assertSame(['Authorization: Bearer user-token'], array_values(array_unique($this->auth)), "Every call made with the clicking reviewer's token");
@@ -115,7 +115,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
         self::assertContains('GET https://api.github.com/repos/php/doc-es/issues?state=open&per_page=100&labels=sync-en', $this->requested);
     }
 
-    public function testAutonomousModeGeneratesOnlyNewUpdateIssues(): void
+    public function testAutonomousModeGeneratesNewIssuesOnceWithTheAdminAsNewFileMaintainer(): void
     {
         $this->withPullRequests = false;
         $em = self::getContainer()->get(EntityManagerInterface::class);
@@ -127,16 +127,15 @@ final class ImportIssuesHandlerTest extends KernelTestCase
 
         $tokens = new GitHubTokenContext('fallback-token');
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueAutopilot::class));
 
         $handler(new ImportIssues((int) $project->getId()));
 
-        $proposals = $em->getRepository(FileTranslationProposal::class)->findAll();
-        self::assertCount(1, $proposals, 'Only the update issue is generated, the new file waits for a human Maintainer');
-        self::assertSame('reference/image/functions/imagebmp.xml', $proposals[0]->getFile()->getPath());
+        $proposals = $em->getRepository(FileTranslationProposal::class)->findBy([], ['id' => 'ASC']);
+        self::assertSame(['reference/image/functions/imagebmp.xml', 'redirects.xml'], array_map(static fn (FileTranslationProposal $p): string => $p->getFile()->getPath(), $proposals));
 
         $handler(new ImportIssues((int) $project->getId()));
-        self::assertCount(1, $em->getRepository(FileTranslationProposal::class)->findAll(), 'Not regenerated at the next sync');
+        self::assertCount(2, $em->getRepository(FileTranslationProposal::class)->findAll(), 'Not regenerated at the next sync');
     }
 
     public function testAMessageQueuedBeforeActingLoginExistedStillRuns(): void
@@ -148,7 +147,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
 
         $tokens = new GitHubTokenContext('fallback-token');
         $github = new GitHubClient($this->fakeGitHub(), $tokens);
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), $tokens, self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueAutopilot::class));
         // what the Doctrine transport gives back for a message serialized by the old class (projectId only)
         $old = unserialize(\sprintf('O:%d:"%s":1:{s:9:"projectId";i:%d;}', \strlen(ImportIssues::class), ImportIssues::class, $project->getId()));
 
@@ -167,7 +166,7 @@ final class ImportIssuesHandlerTest extends KernelTestCase
             'response_headers' => ['x-ratelimit-remaining' => '0', 'x-ratelimit-reset' => (string) mktime(13, 37, 0)],
         ]), 'https://api.github.com');
         $github = new GitHubClient($http, new GitHubTokenContext(''));
-        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), new GitHubTokenContext(), self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueUpdateStarter::class));
+        $handler = new ImportIssuesHandler($em, $github, new SyncIssueBodyParser(), new RevisionChecker($github, new RevisionHeaderParser(), new LineDiffer(), new ArrayAdapter()), new RelatedPullRequestFinder($github), new LockFactory(new InMemoryStore()), new GitHubTokenContext(), self::getContainer()->get(GitHubCredentials::class), $this->refresher($em, $github), self::getContainer()->get(IssueAutopilot::class));
 
         try {
             $handler(new ImportIssues((int) $project->getId()));

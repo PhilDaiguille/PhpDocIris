@@ -1,21 +1,21 @@
 {% props diff, label = 'Diff ligne par ligne' %}
-<div class="overflow-x-auto bg-white">
+<div class="!mb-0 overflow-x-auto !rounded-none !border-0 bg-white !shadow-none">
     {# Layout table: base zebra/thead styles intentionally overridden. #}
-    <table class="!mb-0 w-full border-collapse font-mono text-sm" aria-label="{{ label }}">
+    <table class="diff w-full border-collapse font-mono text-xs" aria-label="{{ label }}">
         {% for hunk in diff.hunks %}
             <tbody>
-                <tr class="!bg-[#eef] text-php-grey">
-                    <td class="w-12 select-none bg-php-page px-2 text-center">…</td>
-                    <td class="w-12 select-none bg-php-page px-2 text-center">…</td>
-                    <td class="w-6 bg-php-page"></td>
-                    <td class="px-3 py-1.5">{{ hunk.header }}</td>
+                <tr class="!bg-php-light text-gray-700">
+                    <td class="w-12 select-none bg-php-light px-2 text-center">…</td>
+                    <td class="w-12 select-none bg-php-light px-2 text-center">…</td>
+                    <td class="w-6 bg-php-light"></td>
+                    <td class="!px-3 !py-1.5">{{ hunk.header }}</td>
                 </tr>
                 {% for line in hunk.lines %}
                     {% set bg = line.type == 'add' ? '!bg-[#e6ffec]' : line.type == 'del' ? '!bg-[#ffebe9]' : '!bg-white' %}
                     {% set gutter = line.type == 'add' ? 'bg-[#ccffd8]' : line.type == 'del' ? 'bg-[#ffd7d5]' : '' %}
                     <tr class="{{ bg }}">
-                        <td class="select-none px-2 text-right text-gray-600 {{ gutter }}">{{ line.old }}</td>
-                        <td class="select-none px-2 text-right text-gray-600 {{ gutter }}">{{ line.new }}</td>
+                        <td class="select-none px-2 text-right text-gray-700 {{ gutter }}">{{ line.old }}</td>
+                        <td class="select-none px-2 text-right text-gray-700 {{ gutter }}">{{ line.new }}</td>
                         <td class="select-none text-center {{ gutter }}" aria-label="{{ line.type == 'add' ? 'ajout' : line.type == 'del' ? 'suppression' : '' }}">{{ line.type == 'add' ? '+' : line.type == 'del' ? '−' : '' }}</td>
                         <td class="whitespace-pre px-3">{{ line.text }}</td>
                     </tr>

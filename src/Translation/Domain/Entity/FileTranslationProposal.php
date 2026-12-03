@@ -57,11 +57,29 @@ class FileTranslationProposal
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $finishedAt = null;
 
+    /** Last EN commit when it was asked for: a later one at sync time makes the proposal stale. */
+    #[ORM\Column(length: 40, nullable: true)]
+    private ?string $enHeadRevision;
+
     public function __construct(
         #[ORM\ManyToOne, ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private FileChange $file,
     ) {
         $this->createdAt = new \DateTimeImmutable();
+        $this->enHeadRevision = $file->getEnHeadRevision();
+    }
+
+    public function getEnHeadRevision(): ?string
+    {
+        return $this->enHeadRevision;
+    }
+
+    /** A warning found after generation (e.g. stale), shown with the others, added once. */
+    public function warn(string $warning): void
+    {
+        if (!\in_array($warning, $this->errors, true)) {
+            $this->errors[] = $warning;
+        }
     }
 
     public function start(string $originalContent, ?string $sourceContent = null): void

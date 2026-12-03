@@ -2,15 +2,17 @@
 @source "../../templates";
 @source "../../src";
 
-/* Look & feel inspired by doc.php.net (shared.php.net/styles/defaults.css). */
+/* Look & feel of doc.php.net (shared.php.net/styles/defaults.css + revcheck tables), tidied up. */
 @theme {
     --font-sans: "Fira Sans", "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: "Source Code Pro", "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
     --color-php-grey: #333;
     --color-php-dark: #4F5B93;
+    --color-php-darker: #3E4876;
     --color-php-medium: #7A86B8;
-    --color-php-table: #8892BF;
+    --color-php-table: #666699;
+    --color-php-cell: #E6E6EC;
     --color-php-page: #C4C9DF;
     --color-php-light: #E2E4EF;
     --color-php-magenta: #793862;
@@ -22,9 +24,10 @@
 
 @layer base {
     body {
-        @apply bg-php-page font-sans text-php-grey leading-normal;
+        @apply bg-php-page font-sans leading-normal text-php-grey;
     }
 
+    /* php.net headings: light-blue band, dark-blue top rule on h1 */
     h1, h2 {
         @apply mb-6 rounded-b-php border-b border-php-medium bg-php-light px-2 py-1.5 font-bold leading-6 text-php-grey;
     }
@@ -37,43 +40,51 @@
         content: "↗" / " (nouvel onglet)";
         @apply ml-0.5 text-[0.75em] no-underline;
     }
-    /* Image links: the arrow would wrap under the image; the alt text says "nouvel onglet" instead. */
     a[target="_blank"]:has(> img)::after { content: none; }
 
     main a:not(.btn, .plain) {
         @apply border-b border-current text-php-link no-underline hover:text-php-link-hover focus-visible:text-php-link-hover;
     }
 
-    main table { @apply mb-6 w-full border-separate border-spacing-0 text-left; }
-    main thead tr { @apply bg-php-table; }
-    main thead th { @apply border-b-2 border-php-dark px-2 py-1.5 font-semibold text-black; }
-    /* php.net uses #bbd/#E2E4EF zebra; #bbd dropped: links (#369) on it fall below WCAG AA contrast. */
-    main tbody tr:nth-child(odd) { @apply bg-white; }
-    main tbody tr:nth-child(even) { @apply bg-php-light; }
-    main td { @apply px-2 py-1.5; }
+    /* revcheck tables: #666699 header, grey cells, 2px spacing (#dcdcdc lightened: #369 links need 4.5:1). */
+    main table { @apply mb-6 w-full border-separate border-spacing-0.5 text-left text-sm; }
+    main thead th { @apply bg-php-table px-2 py-1.5 text-center align-middle font-semibold text-white; }
+    main td { @apply bg-php-cell px-2 py-1.5 align-middle; }
+    /* Line-by-line diffs: dense, their own colours. */
+    main table.diff { @apply border-spacing-0; }
+    main table.diff td { @apply bg-transparent py-0.5; }
 
     code, pre { @apply font-mono; }
     :focus-visible { @apply outline-2 outline-offset-2 outline-php-dark; }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+    }
 }
 
 @layer components {
-    /* php.net ".panel": light blue frame, white body */
+    /* php.net ".panel": light-blue frame and header, white body */
     .panel { @apply rounded-php border border-php-page bg-php-light; }
     .panel-body { @apply rounded-b-php bg-white px-4 py-3; }
+    .panel > h2, .panel > h3 { @apply mb-0 rounded-none border-0 border-b border-php-page bg-transparent px-4 py-2 text-base; }
+    .panel > summary { @apply px-4 py-2; }
 
     .btn {
-        @apply inline-flex cursor-pointer items-center gap-1 rounded-php border px-3 py-1.5 text-sm font-semibold no-underline shadow-[inset_0_1px_0_rgba(255,255,255,.15)];
+        @apply inline-flex cursor-pointer items-center gap-1 rounded-php border px-3 py-1.5 text-sm font-semibold no-underline shadow-[inset_0_1px_0_rgba(255,255,255,.15)] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
     }
     .btn-primary { @apply border-php-grey bg-php-dark text-white hover:bg-php-grey; }
     .btn-secondary { @apply border-php-medium bg-php-light text-php-grey hover:bg-white; }
     .btn-success { @apply border-green-900 bg-green-700 text-white hover:bg-green-800; }
     .btn-danger { @apply border-php-magenta bg-php-magenta text-white hover:bg-php-grey; }
 
-    .badge { @apply inline-flex rounded-php px-2 py-0.5 text-xs font-semibold; }
+    .badge { @apply inline-flex items-center whitespace-nowrap rounded-php px-2 py-0.5 text-xs font-semibold; }
 
     /* php.net ".warning" */
     .notice-warning { @apply mb-6 border border-[#eecdde] bg-[#f9ecf2] px-4 py-2 font-semibold text-[#660000]; }
+    .notice-error { @apply mb-6 border border-[#eecdde] bg-[#f9ecf2] px-4 py-2 font-semibold text-[#660000]; }
     .notice-success { @apply mb-6 border border-green-200 bg-green-50 px-4 py-2 font-semibold text-green-900; }
 
-    .field { @apply mt-1 w-full rounded-php border-0 bg-white px-3 py-2 text-sm text-php-grey shadow-[inset_0_1px_2px_rgba(0,0,0,.2)] ring-1 ring-php-page; }
+    .field { @apply mt-1 w-full rounded-php border-0 bg-white px-3 py-2 text-sm text-php-grey shadow-[inset_0_1px_2px_rgba(0,0,0,.2)] ring-1 ring-php-page focus:ring-2 focus:ring-php-dark; }
+
+    .muted { @apply text-sm text-gray-700; }
 }

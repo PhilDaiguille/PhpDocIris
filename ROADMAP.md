@@ -65,8 +65,10 @@ _Dernière mise à jour : 2026-11-28._
 ### Exploitation
 - `/runs` : historique des générations IA (moteur, modèle, durée, résultat) et tâches Messenger en échec (relancer / supprimer).
 - Dashboard : bandeau si Ollama est injoignable ou si `AI_MODEL` n'est pas téléchargé.
-- **Mode autonome** par projet : à chaque synchro, les nouvelles issues « mise à jour » sont générées automatiquement
-  (pas les nouveaux fichiers, qui demandent un Maintainer humain ; pas de nouvel essai après un échec). La validation humaine reste obligatoire.
+- **Synchro automatique toutes les 15 min** + autopilote (`IssueAutopilot`) : issues traitées ailleurs (fichiers à jour ou PR
+  de quelqu'un d'autre) rangées en « rien à faire » (et reprises si le travail revient), propositions périmées signalées.
+  **Mode autonome** par projet : génère aussi les nouveaux fichiers (Maintainer = premier admin), relance une fois une
+  génération échouée, regénère les propositions périmées non retouchées. Jamais de publication sans validation humaine.
 - `app:ai:benchmark` : rejoue de vrais cas doc-es (`tests/fixtures/benchmark/`) et écrit `docs/benchmarks/<date>-<modèle>.md`.
 - Sauvegarde Postgres quotidienne (`database-backup` dans `compose.prod.yaml`, 7 jours gardés).
 - Fichiers `.ent` : alignés sur les noms d'entités, sans contrôle « document XML ».
@@ -124,7 +126,7 @@ _Dernière mise à jour : 2026-11-28._
 - [x] Page d'historique des traitements (`/runs`).
 - [x] Messages Messenger en échec affichés, relançables (`/runs`).
 - [x] Fichiers `.ent` gérés. Moteur Argos abandonné : Ollama suffit et Argos ne garde pas le balisage. « Broken XML » reste à corriger à la main.
-- [x] Mode autonome configurable (mises à jour seulement).
+- [x] Mode autonome configurable (mises à jour et nouveaux fichiers).
 - [x] Entité ajoutée dans un `.ent` existant : traduite par le modèle (plus recopiée en anglais) ; déjà déclarée par les traducteurs ⇒ pas de doublon, seule l'`EN-Revision` avance.
 - [ ] Nouveaux fichiers `.ent` : la traduction ligne par ligne d'un fichier d'entités n'a pas été essayée sur un vrai cas.
 - [x] `.env.local` : retirer `AI_MODEL=qwen3:0.6b` et les `AI_*` identiques aux valeurs par défaut.

@@ -99,10 +99,11 @@ final readonly class NewFileTranslator
                     context: $this->context($path, $previous),
                 ));
                 [$engine, $model] = [$result->engine, $result->model];
-                $blockErrors = $this->validator->validateRegion($text, $result->text, (string) $targetLanguage);
+                $answer = $this->restoreEntities($text, $result->text);
+                $blockErrors = $this->validator->validateRegion($text, $answer, (string) $targetLanguage);
                 if ([] === $blockErrors) {
-                    $parts[$i]['lines'] = explode("\n", Indentation::match($text, $result->text));
-                    $previous = $result->text;
+                    $parts[$i]['lines'] = explode("\n", Indentation::match($text, $answer));
+                    $previous = $answer;
                     ++$done;
                     break;
                 }
@@ -165,8 +166,31 @@ final readonly class NewFileTranslator
         ], $parts);
     }
 
+    /**
+     * Small models write "string" for &string; (the old translation often did too): an entity missing from the answer
+     * whose name appears exactly once as a bare word is put back; "/false;" or "false;" (the & lost or mangled)
+     * too, when there are as many as missing ones. The validator still checks the result.
+     */
+    public function restoreEntities(string $source, string $text): string
+    {
+        preg_match_all('/&([\w.:-]+);/', $source, $m);
+        foreach (array_count_values($m[1]) as $name => $count) {
+            $mangled = '/(?<![&\w.:-])[\/\\\\#%$@]?'.preg_quote((string) $name, '/').';/';
+            if ($count - substr_count($text, "&{$name};") === preg_match_all($mangled, $text)) {
+                $text = (string) preg_replace($mangled, "&{$name};", $text);
+            }
+            $name = (string) $name;
+            $bare = '/(?<![&\w.:-])'.preg_quote($name, '/').'(?![\w.:;-])/';
+            if (!str_contains($text, "&{$name};") && 1 === preg_match_all($bare, $text)) {
+                $text = (string) preg_replace($bare, "&{$name};", $text);
+            }
+        }
+
+        return $text;
+    }
+
     /** Words left once tags, identifier elements and entities are removed. */
-    private function hasProse(string $text): bool
+    public function hasProse(string $text): bool
     {
         $prose = (string) preg_replace('#<(function|varname|constant|classname|methodname|parameter|type|filename|code|literal)(?:\s[^>]*)?>.*?</\1>|<[^>]*>|&[\w.:-]+;#s', ' ', $text);
 

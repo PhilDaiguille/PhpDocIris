@@ -1,6 +1,13 @@
 {
 	skip_install_trust
 
+	# Real visitor IP in access logs (Traefik/Cloudflare in front).
+	# shortcut: Cf-Connecting-Ip can be spoofed by bypassing Cloudflare; only used for logs, revisit before using client_ip for access control.
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+
 	{$CADDY_GLOBAL_OPTIONS}
 
 	frankenphp {
@@ -18,8 +25,25 @@
 			request>uri query {
 				replace authorization REDACTED
 			}
+			# Keep access lines short: method, host, uri, client_ip, status, size, duration
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			resp_headers delete
+			bytes_read delete
+			user_id delete
 		}
 	}
+
+	@static path /assets/* /favicon.ico
+	log_skip @static
+	# AssetMapper puts a content hash in every /assets/ filename: safe to cache forever
+	# (only for files on disk: a 404 must not be cached)
+	@immutable {
+		path /assets/*
+		file
+	}
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
 
 	root /app/public
 	encode zstd br gzip
@@ -70,5 +94,6 @@
 
 	file_server {
 		hide *.php
+		precompressed br zstd gzip
 	}
 }

@@ -1,84 +1,117 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Dashboard{% endblock %}
+{% block title %}Tableau de bord{% endblock %}
 
 {% block body %}
-    <h1>Dashboard</h1>
-    {% if aiProblem %}<p class="notice-warning mb-4" role="alert">{{ aiProblem }}</p>{% endif %}
+    <h1>Tableau de bord</h1>
 
-    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <twig:StatCard label="Issues" :value="stats.issues" icon="lucide:circle-dot" />
-        <a href="{{ path('app_issue_index', {kind: 'new_file'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Nouveaux fichiers" :value="stats.newFiles" icon="lucide:file-plus" /></a>
-        <a href="{{ path('app_issue_index', {kind: 'update'}) }}" class="plain block rounded-php hover:ring-2 hover:ring-php-dark"><twig:StatCard label="Mises à jour" :value="stats.updates" icon="lucide:file-pen" /></a>
-        <twig:StatCard label="À réviser" :value="stats.toReview" icon="lucide:eye" />
+    {% if aiProblem %}<p class="notice-warning" role="alert">{{ aiProblem }}</p>{% endif %}
+
+    <div class="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <a href="{{ path('app_issue_index') }}" class="plain group block"><twig:StatCard label="Issues en cours" :value="stats.issues" icon="lucide:circle-dot" /></a>
+        <a href="{{ path('app_review') }}" class="plain group block"><twig:StatCard label="À relire" :value="stats.toReview" icon="lucide:eye" :highlight="stats.toReview > 0" /></a>
+        <a href="{{ path('app_issue_index', {kind: 'new_file'}) }}" class="plain group block"><twig:StatCard label="Nouveaux fichiers" :value="stats.newFiles" icon="lucide:file-plus" /></a>
+        <a href="{{ path('app_issue_index', {kind: 'update'}) }}" class="plain group block"><twig:StatCard label="Mises à jour" :value="stats.updates" icon="lucide:file-pen" /></a>
         <twig:StatCard label="PR créées" :value="stats.pullRequests" icon="lucide:git-pull-request" />
     </div>
 
-    {% if modelQuality is not empty %}
-        <h2>Qualité des modèles</h2>
-        <div class="mb-8 overflow-x-auto">
-            <table>
-                <thead><tr><th scope="col">Modèle</th><th scope="col">Propositions validées</th><th scope="col">Corrigées à la main</th><th scope="col">% corrigées</th></tr></thead>
-                <tbody>
-                    {% for row in modelQuality %}
-                        <tr>
-                            <td><code>{{ row.model }}</code></td>
-                            <td class="font-semibold">{{ row.approved }}</td>
-                            <td>{{ row.edited }}</td>
-                            <td>{{ (100 * row.edited / row.approved)|round }} %</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% endif %}
-
-    {% for summary in summaries %}
-        {% set lang = summary.project.targetLanguage %}
-        <h2>Où en est {{ summary.project.targetRepository }} <span class="font-normal">({{ lang|language_name('fr') }})</span></h2>
-        {% if summary.rows is empty %}
-            <p class="notice-warning">doc.php.net est injoignable pour le moment : résumé indisponible.</p>
-        {% else %}
-            {% set upToDate = summary.rows|filter(r => r.status == 'Up to date')|first %}
-            {% set percent = upToDate ? upToDate.filesPercent|replace({'%': ''}) : 0 %}
-            <div class="mb-4 px-2">
-                <div class="mb-1 flex justify-between text-sm font-semibold">
-                    <span>Fichiers à jour</span><span>{{ upToDate.filesPercent ?? '—' }}</span>
-                </div>
-                <div class="h-3 overflow-hidden rounded-php bg-php-light" role="progressbar" aria-label="Fichiers à jour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}">
-                    <div class="h-full bg-php-dark" style="width: {{ percent }}%"></div>
-                </div>
-            </div>
-            <div class="overflow-x-auto">
-                <table>
-                    <thead><tr><th scope="col">Statut des fichiers</th><th scope="col">Fichiers</th><th scope="col">% fichiers</th><th scope="col">Taille (kB)</th><th scope="col">% taille</th></tr></thead>
-                    <tbody>
-                        {% for row in summary.rows %}
-                            <tr>
-                                <td>{{ row.status }}</td>
-                                <td class="font-semibold">{{ row.files }}</td>
-                                <td>{{ row.filesPercent }}</td>
-                                <td>{{ row.sizeKb }}</td>
-                                <td>{{ row.sizePercent }}</td>
-                            </tr>
+    <div class="grid gap-8 lg:grid-cols-3">
+        <div class="lg:col-span-2">
+            <section class="mb-10">
+                <h2>À relire</h2>
+                {% if toReview is empty %}
+                    <p class="panel panel-body flex items-center gap-2 muted">{{ ux_icon('lucide:circle-check', {class: 'size-4 text-green-800', 'aria-hidden': 'true'}) }} Rien à relire : tout est à jour de ton côté.</p>
+                {% else %}
+                    <ul class="panel divide-y divide-php-light">
+                        {% for issue in toReview %}
+                            <li class="flex flex-wrap items-center gap-3 px-5 py-3">
+                                <span class="font-mono text-xs text-gray-700">{{ issue.reference }}</span>
+                                <span class="min-w-0 flex-1 truncate font-medium text-php-grey">{{ issue.title }}</span>
+                                <twig:IssueKindBadge :kind="issue.kind" />
+                                <a href="{{ path('app_issue_show', {id: issue.id}) }}" class="btn btn-primary">Relire {{ ux_icon('lucide:arrow-right', {class: 'size-4', 'aria-hidden': 'true'}) }}</a>
+                            </li>
                         {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <p class="mb-8 px-2 text-sm">
-                Source : <a href="https://doc.php.net/revcheck.php?p=filesummary&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">revcheck {{ lang }}</a>
-                · <a href="https://doc.php.net/revcheck.php?p=files&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">fichiers obsolètes</a>
-                · <a href="https://doc.php.net/revcheck.php?p=missfiles&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">non traduits</a>
-            </p>
-        {% endif %}
-    {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
 
-    <h2>Avancement de toutes les traductions</h2>
-    <figure class="mb-8 overflow-x-auto px-2">
-        <img src="{{ statusImageUrl }}" alt="Graphique doc.php.net : pourcentage de fichiers à jour pour chaque langue de la documentation PHP" loading="lazy" class="max-w-full">
-        <figcaption class="mt-1 text-xs">Source : <a href="https://doc.php.net/revcheck.php" target="_blank" rel="noopener noreferrer">doc.php.net</a></figcaption>
-    </figure>
+            <section>
+                <h2 class="flex items-baseline justify-between gap-4">Issues récentes <a href="{{ path('app_issue_index') }}" class="text-sm font-normal">Tout voir</a></h2>
+                {{ include('issue/_table.html.twig', {issues: recentIssues}) }}
+            </section>
+        </div>
 
-    <h2>Issues récentes</h2>
-    {{ include('issue/_table.html.twig', {issues: recentIssues}) }}
+        <aside class="space-y-6">
+            {% for summary in summaries %}
+                {% set lang = summary.project.targetLanguage %}
+                <section class="panel">
+                    <h2 class="text-base">Où en est {{ summary.project.targetRepository }} <span class="font-normal text-gray-700">({{ lang|language_name('fr') }})</span></h2>
+                    <div class="panel-body">
+                        {% if summary.rows is empty %}
+                            <p class="muted">doc.php.net est injoignable pour le moment : résumé indisponible.</p>
+                        {% else %}
+                            {% set upToDate = summary.rows|filter(r => r.status == 'Up to date')|first %}
+                            {% set percent = upToDate ? upToDate.filesPercent|replace({'%': ''}) : 0 %}
+                            <div class="mb-1 flex items-baseline justify-between">
+                                <span class="text-sm text-gray-700">Fichiers à jour</span>
+                                <span class="text-2xl font-semibold text-php-grey">{{ upToDate.filesPercent ?? '—' }}</span>
+                            </div>
+                            <div class="mb-4 h-2 overflow-hidden rounded-php bg-php-light" role="progressbar" aria-label="Fichiers à jour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}">
+                                <div class="h-full rounded-php bg-php-dark" style="width: {{ percent }}%"></div>
+                            </div>
+                            <details>
+                                <summary class="cursor-pointer text-sm font-medium text-php-grey">Détail par statut</summary>
+                                <div class="mt-3 overflow-x-auto">
+                                    <table>
+                                        <thead><tr><th scope="col">Statut</th><th scope="col">Fichiers</th><th scope="col">%</th></tr></thead>
+                                        <tbody>
+                                            {% for row in summary.rows %}
+                                                <tr><td>{{ row.status }}</td><td class="font-semibold">{{ row.files }}</td><td>{{ row.filesPercent }}</td></tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </details>
+                            <p class="mt-3 flex flex-wrap gap-x-3 text-sm">
+                                <a href="https://doc.php.net/revcheck.php?p=files&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">Obsolètes</a>
+                                <a href="https://doc.php.net/revcheck.php?p=missfiles&amp;lang={{ lang|lower }}" target="_blank" rel="noopener noreferrer">Non traduits</a>
+                            </p>
+                        {% endif %}
+                    </div>
+                </section>
+            {% endfor %}
+
+            {% if modelQuality is not empty %}
+                <section class="panel">
+                    <h2 class="text-base">Qualité des modèles</h2>
+                    <div class="panel-body">
+                        <p class="mb-3 muted">Propositions validées, et combien ont dû être corrigées à la main.</p>
+                        <div class="overflow-x-auto">
+                            <table>
+                                <thead><tr><th scope="col">Modèle</th><th scope="col">Validées</th><th scope="col">Corrigées</th><th scope="col">%</th></tr></thead>
+                                <tbody>
+                                    {% for row in modelQuality %}
+                                        <tr>
+                                            <td><code>{{ row.model }}</code></td>
+                                            <td class="font-semibold">{{ row.approved }}</td>
+                                            <td>{{ row.edited }}</td>
+                                            <td>{{ (100 * row.edited / row.approved)|round }} %</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+
+            <details class="panel">
+                <summary class="cursor-pointer text-base font-semibold text-php-grey">Toutes les langues</summary>
+                <figure class="panel-body">
+                    <img src="{{ statusImageUrl }}" alt="Graphique doc.php.net : pourcentage de fichiers à jour pour chaque langue de la documentation PHP" loading="lazy" class="max-w-full">
+                    <figcaption class="mt-2 text-xs text-gray-700">Source : <a href="https://doc.php.net/revcheck.php" target="_blank" rel="noopener noreferrer">doc.php.net</a></figcaption>
+                </figure>
+            </details>
+        </aside>
+    </div>
 {% endblock %}

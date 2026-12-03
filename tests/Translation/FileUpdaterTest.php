@@ -132,6 +132,92 @@ final class FileUpdaterTest extends TestCase
         self::assertSame(['0/2', '1/2', '2/2'], $progress);
     }
 
+    public function testAParagraphAddedNextToAChangedOneIsSplitByPhpWhenTheModelMergesThem(): void
+    {
+        // Real case (opcache use_cwd): one paragraph changed and new ones added in the same block.
+        $enOld = "<sect1>\n <simpara>\n  Disabling it is faster.\n </simpara>\n</sect1>";
+        $enNew = "<sect1>\n <simpara>\n  Disabling it is much faster.\n </simpara>\n <simpara>\n  It has no effect on absolute paths.\n </simpara>\n</sect1>";
+        $es = "<!-- EN-Revision: aaaaaaa Maintainer: x Status: ready -->\n<sect1>\n <simpara>\n  Desactivarlo es más rápido.\n </simpara>\n</sect1>";
+
+        // whole block: paragraphs merged (invalid); one prose part at a time: fine
+        $result = $this->updater(static fn (TranslationRequest $r): string => str_contains($r->text, "<simpara>")
+            ? '  Desactivarlo es mucho más rápido. No tiene efecto en rutas absolutas.'
+            : (str_contains($r->text, 'absolute') ? 'No tiene efecto en rutas absolutas.' : 'Desactivarlo es mucho más rápido.'))
+            ->update($enOld, $enNew, $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString("<simpara>\n  Desactivarlo es mucho más rápido.\n </simpara>\n <simpara>\n  No tiene efecto en rutas absolutas.\n </simpara>", $result->content);
+        self::assertStringContainsString('EN-Revision: bbbbbbb', $result->content);
+    }
+
+    public function testATagRenamedInEnglishIsRenamedInTheAnswer(): void
+    {
+        $enOld = "<sect1>\n <para>\n  It is fast.\n </para>\n</sect1>";
+        $enNew = "<sect1>\n <simpara>\n  It is very fast.\n </simpara>\n</sect1>";
+        $es = "<!-- EN-Revision: aaaaaaa Maintainer: x Status: ready -->\n<sect1>\n <para>\n  Es rápido.\n </para>\n</sect1>";
+
+        $result = $this->updater(static fn (): string => " <para>\n  Es muy rápido.\n </para>")
+            ->update($enOld, $enNew, $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString("<simpara>\n  Es muy rápido.\n </simpara>", $result->content);
+    }
+
+    public function testASentenceReplacedByAnEntityIsCopiedWithoutAskingTheModel(): void
+    {
+        // Real case (php/doc-en#6181, sodium): the return value sentence became a shared entity.
+        $enOld = "<refsect1 role=\"returnvalues\">\n &reftitle.returnvalues;\n <simpara>\n  Returns a 32-byte random string.\n </simpara>\n</refsect1>";
+        $enNew = "<refsect1 role=\"returnvalues\">\n &reftitle.returnvalues;\n &ext.sodium.ristretto255-element-return;\n</refsect1>";
+        $es = "<!-- EN-Revision: aaaaaaa Maintainer: PhilDaiguille Status: ready -->\n".str_replace('Returns a 32-byte random string.', 'Devuelve una &string; aleatoria de 32 bytes.', $enOld);
+
+        $result = $this->updater(static fn (): string => ' <simpara>Devuelve una &string;.</simpara>')
+            ->update($enOld, $enNew, $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $this->requests, 'No prose in the new EN block: no model call.');
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString(" &ext.sodium.ristretto255-element-return;\n</refsect1>", $result->content);
+        self::assertStringNotContainsString('Devuelve', $result->content);
+        self::assertStringContainsString('EN-Revision: bbbbbbb', $result->content);
+    }
+
+    public function testAnEntityWrittenAsABareWordIsPutBack(): void
+    {
+        // Real qwen3:1.7b answer on php/doc-en#6181 (sodium_crypto_scalarmult): "&string;" came back as "string".
+        $enOld = "<simpara>\n A 32-byte random string.\n</simpara>";
+        $enNew = "<simpara>\n Returns the shared secret as a 32-byte &string;.\n</simpara>";
+        $es = "<!-- EN-Revision: aaaaaaa Maintainer: PhilDaiguille Status: ready -->\n<simpara>\n Una string aleatoria de 32 bytes.\n</simpara>";
+
+        $result = $this->updater(static fn (): string => ' Devuelve el secreto compartido como una string de 32 bytes.')
+            ->update($enOld, $enNew, $es, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([], $result->errors);
+        self::assertStringContainsString('como una &string; de 32 bytes.', $result->content);
+    }
+
+    public function testTheSameChangeInAnotherFileIsTranslatedOnlyOnceUntilReset(): void
+    {
+        $updater = $this->updater(static fn (): string => '  <varname>AUTH_TYPE</varname> contiene el nombre de usuario.');
+        $update = static fn (): string => $updater->update(self::EN_OLD, str_replace('the user name.', 'the username.', self::EN_OLD), self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'))->content;
+
+        self::assertSame($update(), $update(), 'Second file: same result…');
+        self::assertCount(1, $this->requests, '…without a second model call.');
+
+        $updater->reset(); // next Messenger message
+        $update();
+        self::assertCount(2, $this->requests); // @phpstan-ignore staticMethod.impossibleType (the fake engine appends through a reference PHPStan cannot see)
+    }
+
+    public function testAnEnglishChangeInWhitespaceOnlyKeepsTheTranslationWithoutTheModel(): void
+    {
+        $enNew = str_replace("set to the user name.\n", "set to the\n  user name.\n", self::EN_OLD);
+        $result = $this->updater(static fn (): string => 'never called')
+            ->update(self::EN_OLD, $enNew, self::ES, 'bbbbbbb', new LanguageCode('en'), new LanguageCode('es'));
+
+        self::assertSame([1, 1], [$result->regions, $result->appliedRegions], 'The block is seen and counted as done.');
+        self::assertSame([], $this->requests);
+        self::assertStringContainsString('contiene el nombre de usuario.', $result->content);
+    }
+
     public function testAnInvalidAnswerIsRetriedThenTheOldTranslationIsKeptAndRevisionNotBumped(): void
     {
         $result = $this->updater(static fn (): string => '  <varname>TIPO</varname> el nombre.')

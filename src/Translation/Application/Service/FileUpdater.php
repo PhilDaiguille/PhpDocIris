@@ -13,25 +13,39 @@ use App\Translation\Domain\Service\TranslationEngineInterface;
 use App\Translation\Domain\ValueObject\FileUpdateResult;
 use App\Translation\Domain\ValueObject\LanguageCode;
 use App\Translation\Domain\ValueObject\TranslationRequest;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Updates a translated php/doc file after an EN change. PHP owns the structure:
  * the engine only rewrites small blocks, every block is validated, the file is re-assembled here.
  */
-final readonly class FileUpdater
+final class FileUpdater implements ResetInterface
 {
     private const int MAX_REGION_LINES = 120;
 
     // shortcut: bigger blocks are left to humans, raise once models handle it
     private const int ATTEMPTS = 2;
 
+    /**
+     * Validated answers of this run: one EN change is often repeated in many files of an issue (13 sodium pages),
+     * the model translates it once. Emptied after each Messenger message (kernel.reset).
+     *
+     * @var array<string, array{string, string, string}> key => [text, engine, model]
+     */
+    private array $done = [];
+
     public function __construct(
-        private UpdateRegionFinder $regions,
-        private TranslationEngineInterface $engine,
-        private MarkupValidator $validator,
-        private RevisionHeaderParser $headers,
-        private NewFileTranslator $newText,
+        private readonly UpdateRegionFinder $regions,
+        private readonly TranslationEngineInterface $engine,
+        private readonly MarkupValidator $validator,
+        private readonly RevisionHeaderParser $headers,
+        private readonly NewFileTranslator $newText,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->done = [];
     }
 
     /**
@@ -95,8 +109,27 @@ final readonly class FileUpdater
                 }
                 continue;
             }
+            if (!$this->newText->hasProse($region->enNew)) {
+                // EN now holds no prose (e.g. a sentence replaced by an entity): nothing to translate, copy it as is.
+                $replacements[] = [$region, $region->enNew];
+                ++$applied;
+                continue;
+            }
+            if (preg_replace('/\s+/', ' ', trim($region->enOld)) === preg_replace('/\s+/', ' ', trim($region->enNew))) {
+                // EN only re-wrapped or re-indented: the translation stays as it is.
+                $replacements[] = [$region, $region->esOld];
+                ++$applied;
+                continue;
+            }
             if ($region->lineCount() > self::MAX_REGION_LINES) {
                 $errors[] = "{$label} : trop grand pour une mise à jour automatique, à faire à la main.";
+                continue;
+            }
+            $key = hash('xxh128', serialize([$region->enOld, $region->enNew, $region->esOld, $glossary, (string) $targetLanguage]));
+            if (isset($this->done[$key])) {
+                [$text, $engine, $model] = $this->done[$key];
+                $replacements[] = [$region, $text];
+                ++$applied;
                 continue;
             }
 
@@ -106,13 +139,35 @@ final readonly class FileUpdater
                     $region->enNew, $sourceLanguage, $targetLanguage, $glossary, 'xml', $region->enOld, $region->esOld, $context,
                 ));
                 [$engine, $model] = [$result->engine, $result->model];
-                $regionErrors = $this->validator->validateRegion($region->enNew, $result->text, (string) $targetLanguage);
+                $text = $this->renameTags($region, $this->newText->restoreEntities($region->enNew, $result->text));
+                $regionErrors = $this->validator->validateRegion($region->enNew, $text, (string) $targetLanguage);
                 if ([] === $regionErrors) {
                     // Small models reflow lines even when told to keep the block: same words ⇒ keep the original bytes.
-                    $sameWords = preg_replace('/\s+/', ' ', trim($result->text)) === preg_replace('/\s+/', ' ', trim($region->esOld));
-                    $replacements[] = [$region, $sameWords ? $region->esOld : Indentation::match($region->esOld, $result->text)];
+                    $sameWords = preg_replace('/\s+/', ' ', trim($text)) === preg_replace('/\s+/', ' ', trim($region->esOld));
+                    // layout reference: the old translation, or EN-new when the answer follows its lines (para ⇒ simpara + a line)
+                    $layout = substr_count($text, "\n") !== substr_count($region->esOld, "\n") && substr_count($text, "\n") === substr_count($region->enNew, "\n") ? $region->enNew : $region->esOld;
+                    $replacements[] = [$region, $sameWords ? $region->esOld : Indentation::match($layout, $text)];
+                    $this->done[$key] = [end($replacements)[1], $engine, $model];
                     ++$applied;
                     break;
+                }
+            }
+            if ([] !== $regionErrors && $this->anchors($region->enNew) !== $this->anchors($region->enOld)) {
+                // EN added paragraphs/rows: small models merge them. PHP splits the block, the model translates each prose part.
+                $split = $this->newText->translateBlocks($region->enNew, $sourceLanguage, $targetLanguage, $glossary, path: $path);
+                $replacements[] = [$region, $split->content];
+                [$engine, $model] = 'none' !== $split->engine ? [$split->engine, $split->model] : [$engine, $model];
+                if ($split->appliedRegions === $split->regions) {
+                    $this->done[$key] = [$split->content, $split->engine, $split->model];
+                    ++$applied;
+                    $regionErrors = [];
+                } else {
+                    // EN structure kept (new sections, renamed tags), only the parts the model failed stay in English
+                    // for the reviewer; the block is not counted, so EN-Revision does not move.
+                    foreach ($split->errors as $error) {
+                        $errors[] = "{$label} : {$error}"; // already ends with "(laissé en anglais)"
+                    }
+                    continue;
                 }
             }
             foreach ($regionErrors as $error) {
@@ -134,6 +189,29 @@ final readonly class FileUpdater
         }
 
         return new FileUpdateResult($content, \count($regions), $applied, $errors, $engine, $model);
+    }
+
+    /**
+     * EN renamed a tag (<para> ⇒ <simpara>) and the model kept the old translation's tag: same rename on the answer.
+     * Only a one-to-one rename (one tag name gone, one new, same counts); anything else is left to the validator.
+     */
+    private function renameTags(UpdateRegion $region, string $text): string
+    {
+        $names = static fn (string $t): array => array_count_values(preg_match_all('#<([a-zA-Z][\w:-]*)[\s>]#', $t, $m) ? $m[1] : []);
+        [$old, $new] = [$names($region->enOld), $names($region->enNew)];
+        $gone = array_diff_key($old, $new);
+        $added = array_diff_key($new, $old);
+        if (1 !== \count($gone) || 1 !== \count($added) || reset($gone) !== reset($added) || isset($names($text)[key($added)])) {
+            return $text;
+        }
+        [$from, $to] = [preg_quote(key($gone), '#'), key($added)];
+
+        return (string) preg_replace('#<(/?)'.$from.'(?=[\s>])#', '<${1}'.$to, $text);
+    }
+
+    private function anchors(string $text): int
+    {
+        return \count(array_filter(explode("\n", $text), UpdateRegionFinder::isAnchor(...)));
     }
 
     /** Every entity the EN change declares is already declared somewhere else in the translation. */
